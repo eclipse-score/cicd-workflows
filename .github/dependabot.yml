@@ -19,6 +19,15 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # Component releases are updated by Renovate using their version comments.
+    # Actions are listed one by one: unblock-user-namespace-for-linux-sandbox
+    # has no release with its current fix yet and stays with Dependabot.
+    ignore:
+      - dependency-name: "eclipse-score/cicd-actions/inter-repo-access"
+      - dependency-name: "eclipse-score/cicd-actions/prune-cache"
+      - dependency-name: "eclipse-score/cicd-actions/setup-bazel-cache"
+      - dependency-name: "eclipse-score/cicd-actions/setup-qnx-sdp"
+      - dependency-name: "eclipse-score/cicd-actions/warm-bazel-repository-cache"
     groups:
       github-actions:
         patterns:

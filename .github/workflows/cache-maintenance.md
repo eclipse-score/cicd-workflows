@@ -15,7 +15,7 @@ action) in every Bazel job with the S-CORE cache action:
 
 ```yaml
 - name: Setup Bazel with shared caching
-  uses: eclipse-score/cicd-actions/setup-bazel-cache@<actions-sha>
+  uses: eclipse-score/cicd-actions/setup-bazel-cache@<SHA> # setup-bazel-cache/vX.Y.Z
   with:
     disk-cache-key: ${{ github.job }}[-matrix-job-name]
 ```
@@ -96,7 +96,7 @@ jobs:
       qnx-license: ${{ secrets.SCORE_QNX_LICENSE }}
       qnx-user: ${{ secrets.SCORE_QNX_USER }}
       qnx-password: ${{ secrets.SCORE_QNX_PASSWORD }}
-    uses: eclipse-score/cicd-workflows/.github/workflows/cache-maintenance.yml@<workflows-sha>
+    uses: eclipse-score/cicd-workflows/.github/workflows/cache-maintenance.yml@<SHA> # cache-maintenance/vX.Y.Z
     with:
       # Each line becomes one `bazel fetch` invocation.
       variants: |
@@ -121,7 +121,7 @@ jobs:
       contents: read
     steps:
       - name: Prune obsolete Bazel caches
-        uses: eclipse-score/cicd-actions/prune-cache@<actions-sha>
+        uses: eclipse-score/cicd-actions/prune-cache@<SHA> # prune-cache/vX.Y.Z
 ```
 
 ## Corner cases and operations

@@ -31,7 +31,7 @@ on:
 
 jobs:
   docs:
-    uses: eclipse-score/cicd-workflows/.github/workflows/docs.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/docs.yml@<SHA> # docs/vX.Y.Z
     with:
       retention-days: 3
       # bazel-target: "//:docs" # optional, default shown
@@ -50,7 +50,7 @@ on:
 jobs:
   docs-publish:
     if: github.event.workflow_run.conclusion == 'success'
-    uses: eclipse-score/cicd-workflows/.github/workflows/docs-publish.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/docs-publish.yml@<SHA> # docs/vX.Y.Z
     with:
       # Omit for GitHub Actions Pages deployments. Set to "legacy" when
       # GitHub Pages is configured to publish from the gh-pages branch.
@@ -75,10 +75,10 @@ not permitted for repositories owned by `eclipse-score`.
 ```yaml
 jobs:
   docs:
-    uses: eclipse-score/cicd-workflows/.github/workflows/docs.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/docs.yml@<SHA> # docs/vX.Y.Z
   docs-publish:
     needs: docs
-    uses: eclipse-score/cicd-workflows/.github/workflows/docs-publish.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/docs-publish.yml@<SHA> # docs/vX.Y.Z
     with:
       # Omit for GitHub Actions Pages deployments. Set to "legacy" when
       # GitHub Pages is configured to publish from the gh-pages branch.
@@ -126,7 +126,7 @@ directly to Docs. No intermediate merge job or combined artifact upload is neede
 jobs:
   docs:
     needs: tests
-    uses: eclipse-score/cicd-workflows/.github/workflows/docs.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/docs.yml@<SHA> # docs/vX.Y.Z
     with:
       tests-report-artifacts: |
         tests-bazel-linux
@@ -184,7 +184,7 @@ HTML report. Connect both jobs in the same calling workflow:
 ```yaml
 jobs:
   coverage:
-    uses: eclipse-score/cicd-workflows/.github/workflows/cpp-coverage.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/cpp-coverage.yml@<SHA>
     permissions:
       contents: read
     with:
@@ -193,7 +193,7 @@ jobs:
 
   docs:
     needs: coverage
-    uses: eclipse-score/cicd-workflows/.github/workflows/docs.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/docs.yml@<SHA> # docs/vX.Y.Z
     permissions:
       contents: read
     with:

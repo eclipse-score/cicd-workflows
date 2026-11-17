@@ -50,7 +50,23 @@ callers should migrate to the replacement workflow.
 
 ## Using the Workflows in Your Repository
 
-To use a reusable workflow, create a workflow file inside **your repository** (e.g., `.github/workflows/ci.yml`) and reference the appropriate workflow from this repository.
+To use a reusable workflow, create a workflow file inside **your repository**
+(e.g., `.github/workflows/ci.yml`). Pin the workflow to a full commit SHA and add
+its published component release tag as a comment:
+
+```yaml
+uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@200f97be787848974e55d1f4ef5615efbaa97ff8 # on-pr/v0.0.1
+```
+
+In the examples below, choose a release of that workflow from the
+[releases page](https://github.com/eclipse-score/cicd-workflows/releases),
+replace `<SHA>` with the full 40-character commit SHA its tag resolves to, and
+make the `workflow/vX.Y.Z` comment name that same tag. A component can release
+several workflows together: `docs-publish.yml` uses the `docs/vX.Y.Z` tags of
+`docs.yml` (see [`.github/labeler.yml`](.github/labeler.yml)).
+
+Examples pinned only as `@<SHA>` show workflows without a component release yet.
+Pin them to a reviewed commit of `main`; they are not updated automatically.
 
 See the [Documentation workflows](.github/workflows/docs.md) guide for the
 separate build and publishing workflows.
@@ -68,7 +84,7 @@ on:
 
 jobs:
   license-check:
-    uses: eclipse-score/cicd-workflows/.github/workflows/license-check.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/license-check.yml@<SHA> # license-check/vX.Y.Z
     with:
       repo-url: "${{ github.server_url }}/${{ github.repository }}" # optional, this is the default
       bazel-target: "run //:license-check" # optional, this is the default
@@ -100,7 +116,7 @@ on:
 
 jobs:
   static-analysis:
-    uses: eclipse-score/cicd-workflows/.github/workflows/static-analysis.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/static-analysis.yml@<SHA>
     with:
       bazel-targets: "//..."            # optional, default
       bazel-config: "lint"             # optional, default
@@ -133,7 +149,7 @@ on:
 
 jobs:
   tests:
-    uses: eclipse-score/cicd-workflows/.github/workflows/tests.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/tests.yml@<SHA>
 ```
 
 This workflow:  
@@ -162,7 +178,7 @@ on:
 
 jobs:
   rust-coverage:
-    uses: eclipse-score/cicd-workflows/.github/workflows/rust-coverage.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/rust-coverage.yml@<SHA>
     with:
       bazel-test-targets: "//src/rust/..."
       bazel-test-config-flags: "--config=per-x86_64-linux --config=ferrocene-coverage"
@@ -195,7 +211,7 @@ on:
 
 jobs:
   coverage-report:
-    uses: eclipse-score/cicd-workflows/.github/workflows/cpp-coverage.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/cpp-coverage.yml@<SHA>
     with:
       bazel-target: "//..."
 ```
@@ -221,7 +237,7 @@ on:
 
 jobs:
   enforce:
-    uses: eclipse-score/cicd-workflows/.github/workflows/required-approvals.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/required-approvals.yml@<SHA>
     with:
       pat_secret: SCORE_BOT_PAT
       # Optional overrides:
@@ -260,7 +276,7 @@ on:
 
 jobs:
   qnx-build:
-    uses: eclipse-score/cicd-workflows/.github/workflows/qnx-build.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/qnx-build.yml@<SHA>
     permissions:
       contents: read
       pull-requests: read
@@ -310,7 +326,7 @@ on:
 
 jobs:
   codeql-scan:
-    uses: eclipse-score/cicd-workflows/.github/workflows/codeql.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/codeql.yml@<SHA>
     with:
       build-script: "bazel build //..." # optional, default shown
 ```
@@ -327,11 +343,21 @@ jobs:
 
 ---
 
-##  How to Update Workflows
-Since these workflows are centralized, updates in the `cicd-workflows` repository will **automatically apply to all repositories using them**. If you need a specific version, reference a **tagged release** instead of `main`:
+## How to Update Workflows
+
+Use a full commit SHA with the workflow's component release tag in a comment:
+
 ```yaml
-uses: eclipse-score/cicd-workflows/.github/workflows/tests.yml@v1.0.0
+uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@200f97be787848974e55d1f4ef5615efbaa97ff8 # on-pr/v0.0.1
 ```
+
+The SHA fixes the workflow implementation until you explicitly update it.
+To adopt a newer release, update both the SHA and the component version comment
+in a reviewed PR. Use the full `workflow/vX.Y.Z` version in the comment so
+Renovate can compare component releases.
+
+See [Renovate component updates](renovate.md) for automated SHA-pin updates,
+Dependabot coexistence and the repository opt-in procedure.
 
 ---
 

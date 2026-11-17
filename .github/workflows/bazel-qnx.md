@@ -108,8 +108,8 @@ policy does not replace fork approval.
 ### Call the workflow
 
 Add this workflow to the repository's trusted default branch. Replace the Bazel
-configuration and targets with your module's values, and replace `<sha>` with
-the full commit SHA of the reviewed workflow version.
+configuration and targets with your module's values. Replace `<SHA>` and `X.Y.Z`
+with a published `bazel/` release and the commit SHA its tag resolves to.
 
 ```yaml
 name: QNX checks
@@ -140,7 +140,7 @@ jobs:
       (github.event_name == 'pull_request_target') ==
       (github.event.pull_request.head.repo.full_name != github.repository ||
        github.event.pull_request.user.login == 'dependabot[bot]')
-    uses: eclipse-score/cicd-workflows/.github/workflows/bazel.yml@<sha>
+    uses: eclipse-score/cicd-workflows/.github/workflows/bazel.yml@<SHA> # bazel/vX.Y.Z
     with:
       setup-qnx-sdp: true
       build-targets: //...

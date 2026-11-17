@@ -20,7 +20,7 @@ on:
 
 jobs:
   common:
-    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@<SHA> # on-pr/vX.Y.Z
     permissions:
       contents: read
 ```
@@ -48,7 +48,7 @@ Example with a GitHub App:
 ```yaml
 jobs:
   common:
-    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@<SHA> # on-pr/vX.Y.Z
     with:
       github-app-client-id: ${{ vars.PRIVATE_DEPENDENCY_APP_ID }}
     secrets:
@@ -102,7 +102,7 @@ Callers can override the check targets with optional string inputs:
 ```yaml
 jobs:
   common:
-    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@<SHA> # on-pr/vX.Y.Z
     with:
       format-target: "//tools/format:check"
       copyright-target: "//tools/license:check"
@@ -135,7 +135,7 @@ All skip inputs default to `false`, so existing callers are unaffected.
 ```yaml
 jobs:
   common:
-    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@<SHA> # on-pr/vX.Y.Z
     with:
       skip-pre-commit: true
     permissions:
@@ -164,7 +164,7 @@ Set `require-bzlmod-lock: true` to turn that into a failure:
 ```yaml
 jobs:
   common:
-    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@<SHA> # on-pr/vX.Y.Z
     with:
       require-bzlmod-lock: true
     permissions:

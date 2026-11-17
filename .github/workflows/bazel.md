@@ -23,14 +23,15 @@ permissions:
 
 jobs:
   tests:
-    uses: eclipse-score/cicd-workflows/.github/workflows/bazel.yml@<sha>
+    uses: eclipse-score/cicd-workflows/.github/workflows/bazel.yml@<SHA> # bazel/vX.Y.Z
     with:
       test-targets: //score/...
       bazel-configs: x86_64-linux
       cache-key: linux-x86_64
 ```
 
-Replace `<sha>` with the full commit SHA of the reviewed workflow version.
+Replace `<SHA>` and `X.Y.Z` with a published `bazel/` release and the commit
+SHA its tag resolves to.
 `//score/...` selects targets below `score`; `//...` selects all targets. Configuration names come from your module's `.bazelrc` files.
 
 - **Test only** — supply `test-targets`. Bazel builds the selected tests first.

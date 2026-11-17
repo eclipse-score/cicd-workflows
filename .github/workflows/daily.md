@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   daily:
-    uses: eclipse-score/cicd-workflows/.github/workflows/daily.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/daily.yml@<SHA> # daily/vX.Y.Z
     # Use this same caller-level group for documentation publication below.
     concurrency:
       group: docs-publish
@@ -52,7 +52,7 @@ pull request handling:
 ```yaml
 jobs:
   daily:
-    uses: eclipse-score/cicd-workflows/.github/workflows/daily.yml@main
+    uses: eclipse-score/cicd-workflows/.github/workflows/daily.yml@<SHA> # daily/vX.Y.Z
     with:
       skip-stale-prs: true
 ```
