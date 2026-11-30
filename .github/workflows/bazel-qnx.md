@@ -158,6 +158,12 @@ internal branches, although GitHub withholds Actions secrets from them on
 `pull_request`. When a maintainer pushes to a Dependabot branch, that revision
 runs on `pull_request` instead.
 
+GitHub reads `pull_request_target` workflows from the default branch, but
+`pull_request` workflows from the PR's merge revision. When an existing caller
+runs internal PRs on `pull_request_target`, add the new caller to every active
+release branch before switching the default branch. Otherwise internal PRs
+targeting a release branch with the old caller get no QNX check.
+
 ### Start QNX checks manually (optional)
 
 The example includes `workflow_dispatch`. In Actions, select **QNX checks**,
