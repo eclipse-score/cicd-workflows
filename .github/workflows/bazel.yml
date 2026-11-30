@@ -130,12 +130,15 @@ jobs:
     # the requested toolchain setup, credentials, caching and report uploads.
     # Fork PRs on pull_request and pull_request_target run only when the optional
     # label matches; a missing label leaves the build visibly skipped. Internal
-    # PRs and all other events always run. Invalid requests still start so
-    # validation can explain the error before checkout.
+    # PRs and all other events always run. Invalid requests bypass the label
+    # filter so validation can explain the error before checkout: PRs without a
+    # head repository, QNX on pull_request and pull_request_target without QNX.
     if: >-
       (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') ||
       inputs.fork-pr-label == '' ||
       github.event.pull_request.head.repo.full_name == github.repository ||
+      github.event.pull_request.head.repo.full_name == '' ||
+      (github.event_name == 'pull_request_target') != inputs.setup-qnx-sdp ||
       contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)
     # QNX fork PRs on pull_request_target wait until a maintainer approves the
     # linked immutable head commit for access to credentials. Required reviewers

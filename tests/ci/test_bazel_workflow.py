@@ -309,14 +309,16 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     ('pull_request_target', True, True, 'test-qnx', ['TEST-QNX'], 'workflow-approval', True, 'success'),
     ('pull_request_target', True, True, 'TEST-QNX', ['test-qnx'], 'workflow-approval', True, 'success'),
     ('pull_request_target', True, True, '', [], 'workflow-approval', True, 'success'),
-    # Invalid target-event requests fail validation without requesting approval.
+    # Invalid target-event requests fail validation without requesting approval,
+    # even when the label filter would skip a valid request.
     ('pull_request_target', True, True, 'test-qnx', ['test-qnx'], '', False, 'failure'),
     ('pull_request_target', True, False, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'failure'),
+    ('pull_request_target', True, False, 'test-qnx', [], 'workflow-approval', False, 'failure'),
     ('pull_request_target', False, False, 'test-qnx', [], 'workflow-approval', False, 'failure'),
     ('pull_request_target', False, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
     # QNX fork PRs cannot use pull_request; other fork PRs honor the label filter.
     ('pull_request', True, True, '', [], 'workflow-approval', False, 'failure'),
-    ('pull_request', True, True, 'test-qnx', [], 'workflow-approval', False, 'skipped'),
+    ('pull_request', True, True, 'test-qnx', [], 'workflow-approval', False, 'failure'),
     ('pull_request', True, True, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'failure'),
     ('pull_request', True, False, 'test-qnx', [], 'workflow-approval', False, 'skipped'),
     ('pull_request', True, False, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'success'),
@@ -398,7 +400,8 @@ def test_single_job_reviews_and_checks_out_the_validated_revision():
 @pytest.mark.parametrize('event', PR_EVENTS)
 def test_missing_pr_repository_fails_before_checkout(tmp_path, event):
     """A deleted head repository must produce a validation error instead of a checkout."""
-    context = dict(event=event, head_repository='', label='test-qnx', labels=['test-qnx'])
+    # The label filter must not hide invalid PR metadata.
+    context = dict(event=event, head_repository='', label='test-qnx', labels=[])
     assert evaluate(JOBS['bazel']['if'], **context)
     # Approval would be unusable, so the job starts directly and fails validation.
     assert evaluate(JOBS['bazel']['environment']['name'], **context) == ''
