@@ -276,7 +276,7 @@ PR_PAYLOAD_EVENTS = (*PR_EVENTS, 'pull_request_review')
 
 def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
              label='', labels=(), environment='workflow-approval', head_repository=None,
-             actor='contributor', author=None):
+             actor='contributor', author=None, changed_label=''):
     """Evaluate a workflow expression using explicit event and input values."""
     if head_repository is None:
         head_repository = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
@@ -287,7 +287,9 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     values = {
         'contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)':
             label.casefold() in labelled,
-        "contains(github.event.pull_request.labels.*.name, 'test-qnx')": 'test-qnx' in labelled,
+        # Only labeled and unlabeled events carry the changed label.
+        'github.event.label.name': changed_label,
+        'github.event.label': changed_label,
         'github.event_name': event,
         'github.event.pull_request.head.repo.full_name': head_repository if pull_request else '',
         'github.event.pull_request.user.login': author if pull_request else '',
@@ -302,7 +304,8 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     # The URL is only checked for emptiness; any non-empty text represents it.
     expression = re.sub(r"format\([^)]*\)", "'url'", expression)
     for key, value in values.items():
-        expression = expression.replace(key, repr(value))
+        # GitHub compares strings case-insensitively; the expressions use lowercase literals.
+        expression = expression.replace(key, repr(value.casefold() if isinstance(value, str) else value))
     expression = expression.replace('&&', ' and ').replace('||', ' or ')
     # GitHub's ! negates only the next operand, unlike Python's lower-precedence not.
     expression = re.sub(r"!(?!=)\s*(True|False|'[^']*')", r'(not \1)', expression)
@@ -310,12 +313,36 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     return eval('(' + expression + ')', {'__builtins__': {}}, {})
 
 
-def documented_qnx_conditions():
-    """Return the caller conditions from the QNX guide's YAML examples."""
+def documented_qnx_examples():
+    """Return the YAML examples from the QNX guide."""
     guide = (WORKFLOW.parent / 'bazel-qnx.md').read_text()
     examples = [yaml.safe_load(block) for block in re.findall(r'```yaml\n(.*?)```', guide, re.DOTALL)]
-    return [example['jobs']['qnx']['if'] for example in examples
-            if isinstance(example, dict) and 'if' in example.get('jobs', {}).get('qnx', {})]
+    return [example for example in examples if isinstance(example, dict)]
+
+
+def documented_qnx_conditions():
+    """Return the caller conditions from the QNX guide's YAML examples."""
+    return [example['jobs']['qnx']['if'] for example in documented_qnx_examples()
+            if 'if' in example.get('jobs', {}).get('qnx', {})]
+
+
+@pytest.mark.parametrize('changed_label, separate', [
+    ('', False),
+    ('test-qnx', False),
+    ('Test-QNX', False),
+    ('documentation', True),
+])
+def test_documented_label_caller_keeps_other_label_runs_out_of_the_group(changed_label, separate):
+    """Runs for other labels must not cancel the build of the selecting label."""
+    plain, labelled = [example['concurrency']['group'] for example in documented_qnx_examples()
+                       if 'concurrency' in example]
+    # Each PR event has its own group, so the run that skips the job cannot cancel the other.
+    assert '${{ github.event_name }}' in plain
+    assert labelled.startswith(plain + '${{')
+    suffix = labelled.removeprefix(plain)
+    # The evaluator only models format() as non-empty; check the run-specific text.
+    assert "format('-{0}', github.run_id)" in suffix
+    assert bool(evaluate(suffix, event='pull_request', changed_label=changed_label)) == separate
 
 
 @pytest.mark.parametrize('event, fork, author, actor, runs', [
@@ -333,15 +360,20 @@ def documented_qnx_conditions():
     ('push', False, 'maintainer', 'maintainer', True),
     ('workflow_dispatch', False, 'maintainer', 'maintainer', True),
 ])
-@pytest.mark.parametrize('labels', [[], ['test-qnx']])
-def test_documented_callers_route_each_pr_to_one_event(event, fork, author, actor, runs, labels):
+@pytest.mark.parametrize('changed_label', ['', 'test-qnx', 'Test-QNX', 'documentation'])
+def test_documented_callers_route_each_pr_to_one_event(event, fork, author, actor, runs, changed_label):
     """The guide's examples run each PR once, on the event that provides QNX credentials."""
-    plain, opt_in = documented_qnx_conditions()
-    context = dict(event=event, fork=fork, author=author, actor=actor, labels=labels)
-    assert evaluate(plain, **context) == runs
-    # The opt-in variant additionally requires the label on PR events only.
-    selected = 'test-qnx' in labels or event not in PR_EVENTS
-    assert evaluate(opt_in, **context) == (runs and selected)
+    plain, fork_label = documented_qnx_conditions()
+    if event not in PR_EVENTS:
+        changed_label = ''
+    context = dict(event=event, fork=fork, author=author, actor=actor, changed_label=changed_label)
+    # The plain caller does not subscribe to label changes.
+    if not changed_label:
+        assert evaluate(plain, **context) == runs
+    # The label variant skips runs for other labels in the calling job, so they never
+    # add a skipped Bazel check that would hide an earlier result.
+    label_change_relevant = changed_label.casefold() in ('', 'test-qnx')
+    assert evaluate(fork_label, **context) == (runs and label_change_relevant)
 
 
 @pytest.mark.parametrize('event, fork, qnx, label, labels, environment, gated, outcome', [

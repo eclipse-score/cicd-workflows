@@ -26,7 +26,7 @@ Use GitHub's native merge queue, with labels to request early expensive checks:
 | Checks | On a PR | In the merge queue |
 | --- | --- | --- |
 | Fast checks | Run automatically | Always run |
-| Expensive checks, such as QNX builds | Run when enabled by a label | Always run |
+| Expensive checks, such as QNX builds | Run when enabled by a label (for QNX: fork PRs only) | Always run |
 
 Require stable collector checks that aggregate the results needed for merging, one per validation workflow.
 
@@ -50,9 +50,12 @@ Labels only control PR checks; the corresponding checks always run in the queue.
    Check out and validate the merge-group revision, rather than the PR head, in queue runs.
 3. For optional early checks, include `labeled` and `unlabeled` PR events so label changes update the checks.
    Select these jobs by PR label, but always select them for merge-group events.
+   Skip runs for other labels in the calling job and keep them out of the concurrency group,
+   so unrelated label changes neither cancel a check nor replace its result with a skipped one.
 4. Handle access to secrets explicitly.
    Labels do not replace any necessary environment approval for fork PRs.
 
+QNX checks run automatically on internal PRs. With the optional fork label filter, fork PRs build them early only when selected by label.
 For QNX checks, follow the [shared Bazel workflow guide](../.github/workflows/bazel.md#run-qnx-checks-on-pull-requests),
 which covers fork approval, label selection and queue triggers.
 
@@ -88,6 +91,12 @@ Two kinds of skipping need particular care:
 
 * **Workflow filters:** event or path filters can skip an entire required workflow, leaving its check pending and blocking a merge.
 * **Job conditions:** GitHub treats conditionally skipped jobs as successful. Listing a job as required does not ensure that it runs; account for intentional skips in the collector.
+
+With label triggers, a collector also runs when an unrelated label changes.
+If it accepts the skipped jobs there, its success replaces an earlier failure for the same revision.
+Put such validation jobs and their collector into a reusable workflow, and skip the calling job only for changes to other labels:
+the skipped calling job reports under its own name and leaves the earlier results in place.
+Adding or removing a selecting label must still run the collector, so it reflects the current selection.
 
 See [GitHub's guidance on skipped required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks).
 

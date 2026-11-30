@@ -163,7 +163,7 @@ omitted. Supply at least one of `build-targets` and `test-targets`.
 | `build-args` | string | Empty | Extra command options for the build phase. |
 | `test-args` | string | Empty | Extra command options for the test or coverage phase. |
 | `working-directory` | string | `.` | Bazel workspace relative to the checkout. Must be an existing directory inside it. |
-| `fork-pr-label` | string | Empty | Label required for fork PR execution. Empty disables label filtering. Internal PRs, merge groups and other events always execute. |
+| `fork-pr-label` | string | Empty | Label required for fork PR execution. Empty disables label filtering. Internal PRs, merge groups and other events always execute. Callers triggered by label changes must skip runs for other labels in the calling job and keep them out of its concurrency group; see [label filtering](bazel-qnx.md#select-fork-prs-by-label-optional). |
 | `cache-key` | string | Empty | Stable build-output cache name. Empty uses `bazel`; choose a distinct key for each job and matrix variant. |
 | `coverage-justifications` | string | Empty | Justification YAML path relative to the Bazel workspace, used for coverage reports. |
 | `coverage-threshold` | number | `100` | Minimum line coverage percentage after applying justifications. `0` disables the coverage gate. |

@@ -158,7 +158,8 @@ including its Bazel rules and QNX credential helper, before approving execution.
 Rejection or cancellation stops the job before it starts. Each new PR revision
 needs approval again. Internal PRs run without this additional approval.
 
-Every PR shows one skipped `qnx` check for the event that does not apply to it.
+Every PR shows one skipped `qnx` check for the event that does not apply to it,
+also with a matrix.
 Internal PRs test the PR's merge revision on `pull_request`. Dependabot and fork
 PRs test the exact head commit recorded in the `pull_request_target` event and
 report in the base context; rerunning an older run still tests that older commit.
@@ -197,16 +198,11 @@ checks still need to validate the final merge-group revision.
 
 ### Select fork PRs by label (optional)
 
-Without a label filter, every fork PR waits for approval. To request QNX builds
-only for selected fork PRs, add `fork-pr-label` to the calling job's `with:` block:
-
-```yaml
-with:
-  fork-pr-label: test-qnx
-  # Keep the QNX settings from the example above.
-```
-
-Also extend the caller's PR event types so label changes trigger a new run:
+Without a label filter, every fork PR waits for approval. When a merge queue
+validates QNX, most fork PRs need no early QNX build. To request QNX builds
+only for selected fork PRs, let label changes trigger the caller, keep runs for
+other labels out of the concurrency group and the build, and add
+`fork-pr-label` to the calling job's `with:` block:
 
 ```yaml
 on:
@@ -214,41 +210,59 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
-```
+  workflow_dispatch:
 
-| PR | Without a label filter | With `fork-pr-label: test-qnx` |
-| --- | --- | --- |
-| Internal PR | Runs automatically | Runs automatically |
-| Fork PR without `test-qnx` | Waits for approval | Skipped |
-| Fork PR with `test-qnx` | Waits for approval | Waits for approval |
+# Runs for other labels get their own group, so they cancel nothing.
+concurrency:
+  group: >-
+    qnx-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}${{
+    github.event.label && github.event.label.name != 'test-qnx' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
 
-Label matching is case-insensitive. Labels select which fork PRs need a build;
-they do not replace approval. The workflow reads labels from the event, so no
-additional token permission is needed. Pushes, manual dispatches and merge groups
-run independently of the filter when their triggers are configured.
-
-This input implements one policy: automatic internal checks and optional fork
-checks. To make internal PR checks opt-in too, extend the calling `qnx` job's
-condition and keep the `labeled` and `unlabeled` triggers:
-
-```yaml
 jobs:
   qnx:
-    # Labels select all early PR checks; queue and manual runs always execute.
+    # Route PRs as above; of all label changes, only test-qnx starts a build.
     if: >-
       !github.event.pull_request ||
       (github.event_name == 'pull_request_target') ==
       (github.event.pull_request.head.repo.full_name != github.repository ||
        github.event.pull_request.user.login == 'dependabot[bot]') &&
-      contains(github.event.pull_request.labels.*.name, 'test-qnx')
-    # Keep uses, with and secrets from the QNX example above.
+      (!github.event.label || github.event.label.name == 'test-qnx')
+    with:
+      fork-pr-label: test-qnx
+      # Keep uses, the QNX settings and secrets from the example above.
 ```
 
-With label filtering enabled, unselected PR builds are skipped. GitHub accepts
-skipped jobs as satisfied
-required checks, so requiring `Bazel` does not enforce an early build on every
-PR. In a merge queue, QNX runs regardless of labels; configure its `Bazel` check
-as required so the build must succeed before merging.
+| PR | Without a label filter | With `fork-pr-label: test-qnx` |
+| --- | --- | --- |
+| Internal PR | Runs automatically | Runs automatically |
+| Internal PR, `test-qnx` changed | No run | Runs again |
+| Fork PR without `test-qnx` | Waits for approval | Skipped |
+| Fork PR with `test-qnx` | Waits for approval | Waits for approval |
+| Fork PR, `test-qnx` removed | No run | Cancelled, then skipped like a fork PR without `test-qnx` |
+| Any PR, other label changed | No run | Previous result stays |
+
+Label matching in `fork-pr-label` is case-insensitive. Labels select which fork
+PRs need a build; they do not replace approval. The workflow reads labels from
+the event, so no additional token permission is needed. Pushes, manual
+dispatches and merge groups run independently of the filter when their
+triggers are configured.
+
+GitHub starts a run for every label change, because triggers cannot filter by
+label name. Label changes made with a workflow's `GITHUB_TOKEN` start no run;
+automation that sets or removes the label needs a GitHub App token or a personal
+access token instead. With the separate concurrency group and the label
+condition on the calling job, a run for another label shows an additional
+skipped `qnx` check and neither cancels nor repeats the build. A skip inside the
+shared workflow would instead add a skipped `qnx / Bazel` check. GitHub uses the
+latest check with a name, so that skip would satisfy a required `Bazel` check
+that failed before.
+
+With `fork-pr-label`, unselected fork PRs report a skipped `qnx / Bazel` check.
+GitHub accepts skipped jobs as satisfied required checks, so requiring `Bazel`
+does not enforce an early build on every PR. In a merge queue, QNX runs regardless
+of labels; configure its `Bazel` check as required so the build must succeed
+before merging.
 
 ### Use a merge queue (optional)
 

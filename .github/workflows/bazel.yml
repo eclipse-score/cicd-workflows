@@ -44,6 +44,9 @@ on:
           Internal PRs and non-PR events always run.
           Selected QNX fork PRs still require pull_request_target
           and environment approval.
+          Callers triggered by label changes must skip runs for other labels
+          in the calling job and keep them out of its concurrency group;
+          see bazel-qnx.md.
         type: string
 
       coverage-justifications:
