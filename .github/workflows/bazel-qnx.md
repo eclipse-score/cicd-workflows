@@ -97,9 +97,13 @@ Since December 2, 2026, GitHub blocks `pull_request_target` in public
 repositories unless an Actions event policy allows it. Allow it only for the QNX
 caller workflow, using workflow file targeting; see
 [Control workflow execution](https://docs.github.com/actions/how-tos/administer/control-workflow-execution).
-Without that policy, blocked runs do not execute, so fork and Dependabot PRs
-get no QNX build, and the run for internal PRs can appear as failed instead of
-skipped. The policy does not replace fork approval.
+Event policies are allowlists, so keep every other event the caller uses, such
+as `pull_request`, `merge_group` and `workflow_dispatch`, in the same policy.
+Do not restrict the rule's actors, or include external contributors and
+`dependabot[bot]`, so fork and Dependabot PRs can start their runs. Without
+an applicable policy, blocked runs do not execute: fork and Dependabot PRs get
+no QNX build, and every PR can show a failed `pull_request_target` run. The
+policy does not replace fork approval.
 
 ### Call the workflow
 
@@ -276,9 +280,10 @@ check for queue validation; PR checks do not test the queue's combined revision.
 
 Enable `setup-qnx-sdp: true` and translate the existing call as follows. Keep
 the protected `workflow-approval` environment and explicitly forward secrets.
-Add the `pull_request` trigger and the event condition from
-[Call the workflow](#call-the-workflow), so internal PRs no longer use
-`pull_request_target`.
+Add the `pull_request` trigger, the event condition and the event-scoped
+concurrency group from [Call the workflow](#call-the-workflow), so internal PRs
+no longer use `pull_request_target`. Without the event in the concurrency group,
+the skipped run of one event can cancel the run of the other.
 
 | Existing QNX call | Shared Bazel call |
 | --- | --- |
