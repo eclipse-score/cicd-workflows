@@ -125,53 +125,31 @@ on:
         value: ${{ jobs.bazel.outputs.artifact-name }}
 
 jobs:
-  approval:
-    # Ask a maintainer to review the immutable head commit before a selected
-    # QNX fork PR can run with credentials. Only pull_request_target events from
-    # another repository need this gate, and only when the optional label matches.
-    # Internal PRs, non-PR events and forks without the label skip it entirely.
-    # Required reviewers must be configured on this environment in the caller
-    # repository; GitHub waits for approval before starting the empty job.
-    # Invalid event/setup combinations or a missing environment are rejected by
-    # Bazel's request validation without requesting an unusable approval.
-    if: >-
-      github.event_name == 'pull_request_target' && inputs.setup-qnx-sdp &&
-      github.event.pull_request.head.repo.full_name != '' &&
-      github.event.pull_request.head.repo.full_name != github.repository &&
-      inputs.environment-name != '' &&
-      (inputs.fork-pr-label == '' || contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label))
-    permissions:
-      contents: read
-    runs-on: ${{ inputs.runner-labels && fromJSON(inputs.runner-labels) || vars.runner_labels_ghub_standard_x64 && fromJSON(vars.runner_labels_ghub_standard_x64) || vars.REPO_RUNNER_LABELS && fromJSON(vars.REPO_RUNNER_LABELS) || 'ubuntu-24.04' }}
-    environment:
-      name: ${{ inputs.environment-name }}
-      # Review this immutable revision before allowing it access to credentials.
-      url: ${{ format('{0}/{1}/commit/{2}', github.server_url, github.event.pull_request.head.repo.full_name, github.event.pull_request.head.sha) }}
-    steps:
-      - name: Approve fork revision
-        run: 'true'
-
   bazel:
-    needs: approval
     # Build, test or collect coverage for the event's immutable revision, with
     # the requested toolchain setup, credentials, caching and report uploads.
-    # Internal PRs and non-PR events run directly. Other forks need the optional
-    # label, plus successful approval for QNX target events. A missing label or
-    # rejected approval leaves the actual build visibly skipped.
-    # Invalid requests still start this job so validation can explain the error
-    # before checkout: QNX fork PRs on pull_request, target events without QNX,
-    # missing PR metadata or a selected fork with no approval environment.
-    # The status function permits an intentionally skipped approval dependency
-    # while still respecting cancellation of the calling workflow.
+    # Fork PRs run only when the optional label matches; a missing label leaves
+    # the build visibly skipped. Internal PRs and non-PR events always run.
+    # Invalid requests still start so validation can explain the error before
+    # checkout, for example QNX fork PRs on pull_request.
     if: >-
-      ${{ !cancelled() &&
-          ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') ||
-           github.event.pull_request.head.repo.full_name == github.repository ||
-           github.event.pull_request.head.repo.full_name == '' ||
-           (github.event_name == 'pull_request' && inputs.setup-qnx-sdp) ||
-           (github.event_name == 'pull_request_target' && !inputs.setup-qnx-sdp) ||
-           ((inputs.fork-pr-label == '' || contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)) &&
-            (github.event_name == 'pull_request' || inputs.environment-name == '' || needs.approval.result == 'success'))) }}
+      !github.event.pull_request || inputs.fork-pr-label == '' ||
+      github.event.pull_request.head.repo.full_name == github.repository ||
+      contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)
+    # QNX fork PRs on pull_request_target wait until a maintainer approves the
+    # linked immutable head commit for access to credentials. Required reviewers
+    # must be configured on this environment in the caller repository. All other
+    # events select no environment and start directly; invalid combinations then
+    # fail validation without requesting an unusable approval.
+    environment:
+      name: >-
+        ${{ github.event_name == 'pull_request_target' && inputs.setup-qnx-sdp &&
+            github.event.pull_request.head.repo.full_name != github.repository &&
+            inputs.environment-name || '' }}
+      url: >-
+        ${{ github.event_name == 'pull_request_target' &&
+            format('{0}/{1}/commit/{2}', github.server_url,
+                   github.event.pull_request.head.repo.full_name, github.event.pull_request.head.sha) || '' }}
     name: Bazel
     permissions:
       contents: read
@@ -199,7 +177,6 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-          APPROVAL_RESULT: ${{ needs.approval.result }}
           APPROVAL_ENVIRONMENT: ${{ inputs.environment-name }}
           SETUP_QNX_SDP: ${{ inputs.setup-qnx-sdp }}
           QNX_CREDENTIALS_PRESENT: ${{ secrets.qnx-license != '' && secrets.qnx-user != '' && secrets.qnx-password != '' }}
@@ -228,10 +205,9 @@ jobs:
               checkout_repository = pr_repository
               checkout_revision = os.environ['PR_HEAD_SHA']
               # A fork's source repository differs from the repository running
-              # the workflow, so only that case needs environment approval.
-              if pr_repository != caller_repository:
-                  if not os.environ['APPROVAL_ENVIRONMENT'] or os.environ['APPROVAL_RESULT'] != 'success':
-                      raise SystemExit('Fork execution requires successful environment approval.')
+              # the workflow, so only that case runs behind the approval environment.
+              if pr_repository != caller_repository and not os.environ['APPROVAL_ENVIRONMENT']:
+                  raise SystemExit('Fork execution requires an approval environment.')
           if not re.fullmatch(r'[0-9a-fA-F]{40}', checkout_revision):
               raise SystemExit('Checkout requires an immutable event commit SHA.')
           if setup_qnx and os.environ['QNX_CREDENTIALS_PRESENT'] != 'true':

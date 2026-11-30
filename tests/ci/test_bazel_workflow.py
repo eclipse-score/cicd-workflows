@@ -20,7 +20,7 @@ EXECUTE = WORKFLOW.parents[1] / 'actions/_bazel-execute/execute.py'
 DEFAULTS = dict(BUILD_TARGETS='', TEST_TARGETS='', BAZEL_ARGS='', BUILD_ARGS='', TEST_ARGS='',
                 EVENT_NAME='pull_request', EVENT_SHA='a' * 40, REPOSITORY='score/module',
                 PR_HEAD_SHA='b' * 40, PR_HEAD_REPOSITORY='contributor/module',
-                FORK_PR_LABEL='', APPROVAL_RESULT='skipped', APPROVAL_ENVIRONMENT='workflow-approval',
+                FORK_PR_LABEL='', APPROVAL_ENVIRONMENT='workflow-approval',
                 WORKING_DIRECTORY='.', ARTIFACT_NAME='', BAZEL_CONFIGS='',
                 TEST_COMMAND='test', COVERAGE_JUSTIFICATIONS='', COVERAGE_THRESHOLD='100',
                 SETUP_QNX_SDP='false', QNX_CREDENTIALS_PRESENT='false', QNX_BAZELRC='')
@@ -269,27 +269,28 @@ def test_coverage_upload_selects_archive_or_nested_workspace_test_reports(tmp_pa
     assert selected_reports == {'test.xml', 'test.log', 'tool.log'}
 
 
-def evaluate_gate(expression, *, event='pull_request_target', fork=True, qnx=True,
-                  label='', labels=(), environment='workflow-approval', approval='skipped',
-                  cancelled=False, head_repository=None):
-    """Evaluate the workflow's boolean gates using explicit event and input values."""
-    if 'cancelled()' not in expression and cancelled:
-        return False
+PR_EVENTS = ('pull_request', 'pull_request_target')
+
+
+def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
+             label='', labels=(), environment='workflow-approval', head_repository=None):
+    """Evaluate a workflow expression using explicit event and input values."""
     if head_repository is None:
         head_repository = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
+    pull_request = event in PR_EVENTS
+    # Replace longer property paths before their github.event.pull_request prefix.
     values = {
         'contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)':
-            label.casefold() in {item.casefold() for item in labels},
+            pull_request and label.casefold() in {item.casefold() for item in labels},
         'github.event_name': event,
-        'github.event.pull_request.head.repo.full_name': head_repository,
+        'github.event.pull_request.head.repo.full_name': head_repository if pull_request else '',
+        'github.event.pull_request': pull_request,
         'github.repository': DEFAULTS['REPOSITORY'],
         'inputs.setup-qnx-sdp': qnx,
         'inputs.fork-pr-label': label,
         'inputs.environment-name': environment,
-        'needs.approval.result': approval,
-        'cancelled()': cancelled,
     }
-    expression = expression.removeprefix('${{').removesuffix('}}').strip()
+    expression = expression.strip().removeprefix('${{').removesuffix('}}').strip()
     for key, value in values.items():
         expression = expression.replace(key, repr(value))
     expression = expression.replace('&&', ' and ').replace('||', ' or ')
@@ -297,55 +298,50 @@ def evaluate_gate(expression, *, event='pull_request_target', fork=True, qnx=Tru
     return eval('(' + expression + ')', {'__builtins__': {}}, {})
 
 
-@pytest.mark.parametrize('event, fork, qnx, label, labels, approval, environment, cancelled, gate, outcome', [
-    ('pull_request_target', True, True, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'skipped'),
-    ('pull_request_target', True, True, 'test-qnx', ['test-qnx-extra'], 'skipped', 'workflow-approval', False, False, 'skipped'),
-    ('pull_request_target', True, True, 'test-qnx', ['test-qnx'], 'pending', 'workflow-approval', False, True, 'skipped'),
-    ('pull_request_target', True, True, 'test-qnx', ['test-qnx'], 'success', 'workflow-approval', False, True, 'success'),
-    ('pull_request_target', True, True, 'test-qnx', ['TEST-QNX'], 'success', 'workflow-approval', False, True, 'success'),
-    ('pull_request_target', True, True, 'TEST-QNX', ['test-qnx'], 'success', 'workflow-approval', False, True, 'success'),
-    ('pull_request_target', True, True, 'test-qnx', ['test-qnx'], 'failure', 'workflow-approval', False, True, 'skipped'),
-    ('pull_request_target', True, True, '', [], 'success', 'workflow-approval', False, True, 'success'),
-    ('pull_request_target', True, True, '', [], 'cancelled', 'workflow-approval', False, True, 'skipped'),
-    ('pull_request_target', True, True, '', [], 'skipped', 'workflow-approval', False, True, 'skipped'),
-    ('pull_request_target', True, True, '', [], 'success', 'workflow-approval', True, False, 'skipped'),
-    ('pull_request_target', True, True, 'test-qnx', [], 'skipped', '', False, False, 'skipped'),
-    ('pull_request_target', True, True, 'test-qnx', ['test-qnx'], 'skipped', '', False, False, 'failure'),
-    ('pull_request_target', True, False, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'failure'),
-    ('pull_request_target', True, False, 'test-qnx', ['test-qnx'], 'skipped', 'workflow-approval', False, False, 'failure'),
-    ('pull_request_target', False, True, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'success'),
-    ('pull_request_target', False, False, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'failure'),
-    ('pull_request', True, True, '', [], 'skipped', 'workflow-approval', False, False, 'failure'),
-    ('pull_request', True, True, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'failure'),
-    ('pull_request', True, True, 'test-qnx', ['test-qnx'], 'skipped', 'workflow-approval', False, False, 'failure'),
-    ('pull_request', True, False, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'skipped'),
-    ('pull_request', True, False, 'test-qnx', ['test-qnx'], 'skipped', 'workflow-approval', False, False, 'success'),
-    ('pull_request', True, False, '', [], 'skipped', '', False, False, 'success'),
-    ('pull_request', False, False, 'test-qnx', [], 'skipped', '', False, False, 'success'),
-    ('pull_request', False, True, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'success'),
-    ('merge_group', True, True, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'success'),
-    ('merge_group', False, False, 'test-qnx', [], 'skipped', '', False, False, 'success'),
-    ('push', True, True, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'success'),
-    ('push', False, False, 'test-qnx', [], 'skipped', '', False, False, 'success'),
-    ('workflow_dispatch', True, True, 'test-qnx', [], 'skipped', 'workflow-approval', False, False, 'success'),
-    ('workflow_dispatch', False, False, 'test-qnx', [], 'skipped', '', False, False, 'success'),
+@pytest.mark.parametrize('event, fork, qnx, label, labels, environment, gated, outcome', [
+    # QNX fork PRs on the target event wait for approval when selected by label.
+    ('pull_request_target', True, True, 'test-qnx', [], 'workflow-approval', False, 'skipped'),
+    ('pull_request_target', True, True, 'test-qnx', ['test-qnx-extra'], 'workflow-approval', False, 'skipped'),
+    ('pull_request_target', True, True, 'test-qnx', ['test-qnx'], 'workflow-approval', True, 'success'),
+    ('pull_request_target', True, True, 'test-qnx', ['TEST-QNX'], 'workflow-approval', True, 'success'),
+    ('pull_request_target', True, True, 'TEST-QNX', ['test-qnx'], 'workflow-approval', True, 'success'),
+    ('pull_request_target', True, True, '', [], 'workflow-approval', True, 'success'),
+    # Invalid target-event requests fail validation without requesting approval.
+    ('pull_request_target', True, True, 'test-qnx', ['test-qnx'], '', False, 'failure'),
+    ('pull_request_target', True, False, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'failure'),
+    ('pull_request_target', False, False, 'test-qnx', [], 'workflow-approval', False, 'failure'),
+    ('pull_request_target', False, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
+    # QNX fork PRs cannot use pull_request; other fork PRs honor the label filter.
+    ('pull_request', True, True, '', [], 'workflow-approval', False, 'failure'),
+    ('pull_request', True, True, 'test-qnx', [], 'workflow-approval', False, 'skipped'),
+    ('pull_request', True, True, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'failure'),
+    ('pull_request', True, False, 'test-qnx', [], 'workflow-approval', False, 'skipped'),
+    ('pull_request', True, False, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'success'),
+    ('pull_request', True, False, '', [], '', False, 'success'),
+    ('pull_request', False, False, 'test-qnx', [], '', False, 'success'),
+    ('pull_request', False, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
+    # Trusted events always run directly, independently of labels and forks.
+    ('merge_group', True, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
+    ('merge_group', False, False, 'test-qnx', [], '', False, 'success'),
+    ('push', True, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
+    ('push', False, False, 'test-qnx', [], '', False, 'success'),
+    ('workflow_dispatch', True, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
+    ('workflow_dispatch', False, False, 'test-qnx', [], '', False, 'success'),
 ])
 def test_event_label_approval_and_validation_paths(tmp_path, event, fork, qnx, label, labels,
-                                                   approval, environment, cancelled, gate, outcome):
+                                                   environment, gated, outcome):
     """Optional builds remain skipped; invalid calls fail before checkout; approved calls pin the event SHA."""
-    context = dict(event=event, fork=fork, qnx=qnx, label=label, labels=labels,
-                   environment=environment, approval=approval, cancelled=cancelled)
-    assert evaluate_gate(JOBS['approval']['if'], **context) == gate
-    can_start = evaluate_gate(JOBS['bazel']['if'], **context)
+    context = dict(event=event, fork=fork, qnx=qnx, label=label, labels=labels, environment=environment)
+    can_start = evaluate(JOBS['bazel']['if'], **context)
     if outcome == 'skipped':
         assert not can_start
         return
     assert can_start
+    assert evaluate(JOBS['bazel']['environment']['name'], **context) == (environment if gated else '')
     head = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
     result = run_step('Validate request', tmp_path, BUILD_TARGETS='//...', EVENT_NAME=event,
-                      PR_HEAD_REPOSITORY=head, APPROVAL_RESULT=approval,
-                      APPROVAL_ENVIRONMENT=environment, SETUP_QNX_SDP=str(qnx).lower(),
-                      QNX_CREDENTIALS_PRESENT='true')
+                      PR_HEAD_REPOSITORY=head, APPROVAL_ENVIRONMENT=environment,
+                      SETUP_QNX_SDP=str(qnx).lower(), QNX_CREDENTIALS_PRESENT='true')
     if outcome == 'failure':
         assert result.returncode != 0
         assert not (tmp_path / 'output').exists()
@@ -354,7 +350,7 @@ def test_event_label_approval_and_validation_paths(tmp_path, event, fork, qnx, l
         elif not qnx:
             assert 'pull_request_target requires setup-qnx-sdp.' in result.stderr
         else:
-            assert 'Fork execution requires successful environment approval.' in result.stderr
+            assert 'Fork execution requires an approval environment.' in result.stderr
         return
     assert result.returncode == 0, result.stderr
     outputs = dict(line.split('=', 1) for line in (tmp_path / 'output').read_text().splitlines())
@@ -367,48 +363,30 @@ def test_event_label_approval_and_validation_paths(tmp_path, event, fork, qnx, l
 def test_privileged_checkout_rejects_mutable_or_missing_revision(tmp_path, revision):
     result = run_step('Validate request', tmp_path, BUILD_TARGETS='//...',
                       EVENT_NAME='pull_request_target', PR_HEAD_SHA=revision,
-                      APPROVAL_RESULT='success', SETUP_QNX_SDP='true', QNX_CREDENTIALS_PRESENT='true')
+                      SETUP_QNX_SDP='true', QNX_CREDENTIALS_PRESENT='true')
     assert result.returncode != 0
     assert 'immutable event commit SHA' in result.stderr
     assert not (tmp_path / 'output').exists()
 
 
-def test_checkout_consumes_only_validated_revision_and_gate_has_no_checkout():
-    """Branch movement during approval cannot change the checkout's immutable input."""
-    assert set(JOBS) == {'approval', 'bazel'}
-    assert JOBS['bazel']['needs'] == 'approval'
-    assert 'needs' not in JOBS['approval']
-    assert JOBS['approval']['steps'] == [{'name': 'Approve fork revision', 'run': 'true'}]
-    assert JOBS['approval']['environment']['name'] == '${{ inputs.environment-name }}'
-    assert 'github.event.pull_request.head.sha' in JOBS['approval']['environment']['url']
+def test_single_job_reviews_and_checks_out_the_validated_revision():
+    """Approval links the event's head commit; branch movement cannot change the checkout."""
+    assert set(JOBS) == {'bazel'}
+    assert 'needs' not in JOBS['bazel']
+    environment = JOBS['bazel']['environment']
+    assert 'inputs.environment-name' in environment['name']
+    assert 'github.event.pull_request.head.sha' in environment['url']
     checkout = next(step for step in STEPS if step.get('name') == 'Checkout repository')
     assert checkout['with']['ref'] == '${{ steps.validate.outputs.checkout-sha }}'
     assert checkout['with']['repository'] == '${{ steps.validate.outputs.checkout-repository }}'
     assert checkout['with']['persist-credentials'] is False
 
 
-@pytest.mark.parametrize('event', ['pull_request', 'pull_request_target', 'merge_group',
-                                  'push', 'workflow_dispatch'])
-@pytest.mark.parametrize('approval', ['skipped', 'failure', 'cancelled'])
-def test_trusted_events_do_not_depend_on_approval_results(event, approval):
-    """A required queue or internal build must execute independently of optional fork approval."""
-    context = dict(event=event, fork=False, label='test-qnx', approval=approval)
-    assert not evaluate_gate(JOBS['approval']['if'], **context)
-    assert evaluate_gate(JOBS['bazel']['if'], **context)
-    assert not evaluate_gate(JOBS['bazel']['if'], cancelled=True, **context)
-
-
-def test_approval_honors_the_callers_runner_selection():
-    """Approval must remain usable when callers have only their configured runners."""
-    assert JOBS['approval']['runs-on'] == JOBS['bazel']['runs-on']
-
-
-@pytest.mark.parametrize('event', ['pull_request', 'pull_request_target'])
-def test_missing_pr_repository_fails_before_approval_or_checkout(tmp_path, event):
-    """A deleted head repository must produce a validation error instead of an invalid approval."""
+@pytest.mark.parametrize('event', PR_EVENTS)
+def test_missing_pr_repository_fails_before_checkout(tmp_path, event):
+    """A deleted head repository must produce a validation error instead of a checkout."""
     context = dict(event=event, head_repository='', label='test-qnx', labels=['test-qnx'])
-    assert not evaluate_gate(JOBS['approval']['if'], **context)
-    assert evaluate_gate(JOBS['bazel']['if'], **context)
+    assert evaluate(JOBS['bazel']['if'], **context)
     result = run_step('Validate request', tmp_path, EVENT_NAME=event, BUILD_TARGETS='//...',
                       PR_HEAD_REPOSITORY='', SETUP_QNX_SDP='true', QNX_CREDENTIALS_PRESENT='true')
     assert result.returncode != 0
