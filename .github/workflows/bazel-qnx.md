@@ -57,9 +57,11 @@ have read access to `qnx_sdp_pkg` as well as any other private dependencies.
 ## Run QNX checks on pull requests
 
 Use this setup to run QNX checks on internal and fork PRs. Internal PRs run
-automatically on `pull_request`. Fork PRs run on `pull_request_target`, which
-provides the QNX credentials, and require approval by a committer before their
-code runs. A merge queue and PR labels are optional.
+automatically on `pull_request`; Dependabot PRs use `pull_request_target`,
+because Dependabot receives no Actions secrets on `pull_request`. Fork PRs run
+on `pull_request_target`, which provides the QNX credentials, and require
+approval by a committer before their code runs. A merge queue and PR labels are
+optional.
 
 ### Configure fork approval with Otterdog
 
@@ -116,12 +118,14 @@ concurrency:
 
 jobs:
   qnx:
-    # Internal PRs run on pull_request, fork PRs on pull_request_target.
-    # The other PR event skips this job.
+    # Internal PRs run on pull_request. Fork PRs need approval and Dependabot
+    # PRs receive no Actions secrets on pull_request, so both run on
+    # pull_request_target. The other PR event skips this job.
     if: >-
       !github.event.pull_request ||
       (github.event_name == 'pull_request_target') ==
-      (github.event.pull_request.head.repo.full_name != github.repository)
+      (github.event.pull_request.head.repo.full_name != github.repository ||
+       github.actor == 'dependabot[bot]')
     uses: eclipse-score/cicd-workflows/.github/workflows/bazel.yml@<sha>
     with:
       setup-qnx-sdp: true
@@ -141,7 +145,9 @@ Rejection or cancellation stops the job before it starts. Each new PR revision
 needs approval again. Internal PRs run without this additional approval.
 
 Every PR shows one skipped `qnx` check for the event that does not apply to it.
-Internal PRs test the PR's merge revision. Fork PRs test the exact head commit
+Internal PRs test the PR's merge revision. Dependabot PRs run on
+`pull_request_target` without approval, because their branch is internal.
+Fork PRs test the exact head commit
 recorded in the `pull_request_target` event and report in the base context;
 rerunning an older run still tests that older commit. QNX fork checks require
 `pull_request_target`; using `pull_request` for them fails with an explanation.
@@ -207,7 +213,8 @@ jobs:
     if: >-
       !github.event.pull_request ||
       (github.event_name == 'pull_request_target') ==
-      (github.event.pull_request.head.repo.full_name != github.repository) &&
+      (github.event.pull_request.head.repo.full_name != github.repository ||
+       github.actor == 'dependabot[bot]') &&
       contains(github.event.pull_request.labels.*.name, 'test-qnx')
     # Keep uses, with and secrets from the QNX example above.
 ```

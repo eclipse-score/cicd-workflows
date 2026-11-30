@@ -275,18 +275,23 @@ PR_PAYLOAD_EVENTS = (*PR_EVENTS, 'pull_request_review')
 
 
 def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
-             label='', labels=(), environment='workflow-approval', head_repository=None):
+             label='', labels=(), environment='workflow-approval', head_repository=None,
+             actor='contributor'):
     """Evaluate a workflow expression using explicit event and input values."""
     if head_repository is None:
         head_repository = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
     pull_request = event in PR_PAYLOAD_EVENTS
     # Replace longer property paths before their github.event.pull_request prefix.
+    labelled = {item.casefold() for item in labels} if pull_request else set()
     values = {
         'contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)':
-            pull_request and label.casefold() in {item.casefold() for item in labels},
+            label.casefold() in labelled,
+        "contains(github.event.pull_request.labels.*.name, 'test-qnx')": 'test-qnx' in labelled,
         'github.event_name': event,
         'github.event.pull_request.head.repo.full_name': head_repository if pull_request else '',
+        'github.event.pull_request': pull_request,
         'github.repository': DEFAULTS['REPOSITORY'],
+        'github.actor': actor,
         'inputs.setup-qnx-sdp': qnx,
         'inputs.fork-pr-label': label,
         'inputs.environment-name': environment,
@@ -297,8 +302,41 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     for key, value in values.items():
         expression = expression.replace(key, repr(value))
     expression = expression.replace('&&', ' and ').replace('||', ' or ')
-    expression = re.sub(r'!(?!=)', 'not ', expression)
+    # GitHub's ! negates only the next operand, unlike Python's lower-precedence not.
+    expression = re.sub(r"!(?!=)\s*(True|False|'[^']*')", r'(not \1)', expression)
+    assert re.search(r'!(?!=)', expression) is None, expression
     return eval('(' + expression + ')', {'__builtins__': {}}, {})
+
+
+def documented_qnx_conditions():
+    """Return the caller conditions from the QNX guide's YAML examples."""
+    guide = (WORKFLOW.parent / 'bazel-qnx.md').read_text()
+    examples = [yaml.safe_load(block) for block in re.findall(r'```yaml\n(.*?)```', guide, re.DOTALL)]
+    return [example['jobs']['qnx']['if'] for example in examples
+            if isinstance(example, dict) and 'if' in example.get('jobs', {}).get('qnx', {})]
+
+
+@pytest.mark.parametrize('event, fork, actor, runs', [
+    ('pull_request', False, 'maintainer', True),
+    ('pull_request_target', False, 'maintainer', False),
+    ('pull_request', True, 'contributor', False),
+    ('pull_request_target', True, 'contributor', True),
+    # Dependabot receives no Actions secrets on pull_request.
+    ('pull_request', False, 'dependabot[bot]', False),
+    ('pull_request_target', False, 'dependabot[bot]', True),
+    ('merge_group', False, 'maintainer', True),
+    ('push', False, 'maintainer', True),
+    ('workflow_dispatch', False, 'maintainer', True),
+])
+@pytest.mark.parametrize('labels', [[], ['test-qnx']])
+def test_documented_callers_route_each_pr_to_one_event(event, fork, actor, runs, labels):
+    """The guide's examples run each PR once, on the event that provides QNX credentials."""
+    plain, opt_in = documented_qnx_conditions()
+    context = dict(event=event, fork=fork, actor=actor, labels=labels)
+    assert evaluate(plain, **context) == runs
+    # The opt-in variant additionally requires the label on PR events only.
+    selected = 'test-qnx' in labels or event not in PR_EVENTS
+    assert evaluate(opt_in, **context) == (runs and selected)
 
 
 @pytest.mark.parametrize('event, fork, qnx, label, labels, environment, gated, outcome', [
