@@ -91,6 +91,16 @@ and its secrets take precedence over secrets forwarded by the caller. See
 [Set up QNX and virtual machines](#set-up-qnx-and-virtual-machines) for the
 license format and VM setup.
 
+### Allow `pull_request_target` for the caller
+
+Since December 2, 2026, GitHub blocks `pull_request_target` in public
+repositories unless an Actions event policy allows it. Allow it only for the QNX
+caller workflow, using workflow file targeting; see
+[Control workflow execution](https://docs.github.com/actions/how-tos/administer/control-workflow-execution).
+Without that policy, blocked runs do not execute, so fork and Dependabot PRs
+get no QNX build, and the run for internal PRs can appear as failed instead of
+skipped. The policy does not replace fork approval.
+
 ### Call the workflow
 
 Add this workflow to the repository's trusted default branch. Replace the Bazel
