@@ -66,7 +66,7 @@ on:
         type: boolean
         default: false
       environment-name:
-        description: Environment with required reviewers for fork pull_request_target approval; configure it in the caller repository
+        description: Environment with required reviewers and no secrets for fork pull_request_target approval; configure it in the caller repository
         type: string
         default: workflow-approval
       qnx-license-server:

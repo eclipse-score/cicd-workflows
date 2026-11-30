@@ -83,9 +83,11 @@ reviews. The configuration matches the organization's
 [existing QNX environments](https://github.com/eclipse-score/.eclipsefdn/blob/main/otterdog/eclipse-score.jsonnet).
 
 Store `SCORE_QNX_LICENSE`, `SCORE_QNX_USER` and `SCORE_QNX_PASSWORD` as repository
-or organization secrets. Secrets stored only on `workflow-approval` are not
-available to internal PRs, merge groups or manual runs. See [Set up QNX and virtual machines](#set-up-qnx-and-virtual-machines)
-for the license format and VM setup.
+or organization secrets, so the caller can forward them for every event. Keep
+`workflow-approval` free of secrets: approved fork builds run in this environment,
+and its secrets take precedence over secrets forwarded by the caller. See
+[Set up QNX and virtual machines](#set-up-qnx-and-virtual-machines) for the
+license format and VM setup.
 
 ### Call the workflow
 

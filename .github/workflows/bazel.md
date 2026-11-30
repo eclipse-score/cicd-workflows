@@ -170,7 +170,7 @@ omitted. Supply at least one of `build-targets` and `test-targets`.
 | `apt-packages` | string | Empty | Additional APT packages to install, separated by whitespace. |
 | `disk-cleanup-level` | number | `2` | Disk cleanup level from 0 to 4, passed to `more-disk-space`. |
 | `setup-qnx-sdp` | boolean | `false` | Configure QNX licensing and download access. Requires all three QNX secrets. Selects QNX justifications for coverage reports. |
-| `environment-name` | string | `workflow-approval` | Protected caller environment for fork target-event approval. Must have environment `reviewers` configured in Otterdog. |
+| `environment-name` | string | `workflow-approval` | Protected caller environment for fork target-event approval. Must have environment `reviewers` configured in Otterdog and no secrets; approved fork builds run in it. |
 | `qnx-license-server` | string | Empty | Optional license server, such as `6287@license-server`, used with QNX setup. |
 | `qnx-credential-helper` | string | `.github/tools/qnx_credential_helper.py` | Download helper path relative to the checkout root, used with QNX setup. The file must exist. Empty disables helper setup. |
 | `setup-qemu` | boolean | `false` | Install `qemu-system` and `qemu-utils` and enable KVM access. Requires a runner with KVM, sudo and udev. |
