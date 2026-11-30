@@ -145,13 +145,18 @@ Rejection or cancellation stops the job before it starts. Each new PR revision
 needs approval again. Internal PRs run without this additional approval.
 
 Every PR shows one skipped `qnx` check for the event that does not apply to it.
-Internal PRs test the PR's merge revision. Dependabot PRs run on
-`pull_request_target` without approval, because their branch is internal.
-Fork PRs test the exact head commit
-recorded in the `pull_request_target` event and report in the base context;
-rerunning an older run still tests that older commit. QNX fork checks require
-`pull_request_target`; using `pull_request` for them fails with an explanation.
-`pull_request_target` is supported only with `setup-qnx-sdp: true`.
+Internal PRs test the PR's merge revision on `pull_request`. Dependabot and fork
+PRs test the exact head commit recorded in the `pull_request_target` event and
+report in the base context; rerunning an older run still tests that older commit.
+QNX fork checks require `pull_request_target`; using `pull_request` for them
+fails with an explanation. `pull_request_target` is supported only with
+`setup-qnx-sdp: true`.
+
+Dependabot PRs run with QNX credentials and without approval, as with any
+`pull_request_target` setup. This trusts dependency updates from Dependabot like
+internal branches, although GitHub withholds Actions secrets from them on
+`pull_request`. When a maintainer pushes to a Dependabot branch, that revision
+runs on `pull_request` instead.
 
 ### Start QNX checks manually (optional)
 
