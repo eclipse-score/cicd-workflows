@@ -128,12 +128,13 @@ jobs:
   bazel:
     # Build, test or collect coverage for the event's immutable revision, with
     # the requested toolchain setup, credentials, caching and report uploads.
-    # Fork PRs run only when the optional label matches; a missing label leaves
-    # the build visibly skipped. Internal PRs and non-PR events always run.
-    # Invalid requests still start so validation can explain the error before
-    # checkout, for example QNX fork PRs on pull_request.
+    # Fork PRs on pull_request and pull_request_target run only when the optional
+    # label matches; a missing label leaves the build visibly skipped. Internal
+    # PRs and all other events always run. Invalid requests still start so
+    # validation can explain the error before checkout.
     if: >-
-      !github.event.pull_request || inputs.fork-pr-label == '' ||
+      (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') ||
+      inputs.fork-pr-label == '' ||
       github.event.pull_request.head.repo.full_name == github.repository ||
       contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)
     # QNX fork PRs on pull_request_target wait until a maintainer approves the
@@ -141,14 +142,19 @@ jobs:
     # must be configured on this environment in the caller repository. All other
     # events select no environment and start directly; invalid combinations then
     # fail validation without requesting an unusable approval.
+    # Validate request receives the same selection and rejects fork target runs
+    # without it, so a mismatch fails closed.
     environment:
       name: >-
         ${{ github.event_name == 'pull_request_target' && inputs.setup-qnx-sdp &&
+            github.event.pull_request.head.repo.full_name != '' &&
             github.event.pull_request.head.repo.full_name != github.repository &&
             inputs.environment-name || '' }}
       url: >-
-        ${{ github.event_name == 'pull_request_target' &&
-            format('{0}/{1}/commit/{2}', github.server_url,
+        ${{ github.event_name == 'pull_request_target' && inputs.setup-qnx-sdp &&
+            github.event.pull_request.head.repo.full_name != '' &&
+            github.event.pull_request.head.repo.full_name != github.repository &&
+            inputs.environment-name && format('{0}/{1}/commit/{2}', github.server_url,
                    github.event.pull_request.head.repo.full_name, github.event.pull_request.head.sha) || '' }}
     name: Bazel
     permissions:
@@ -177,7 +183,12 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-          APPROVAL_ENVIRONMENT: ${{ inputs.environment-name }}
+          # Must match jobs.bazel.environment.name.
+          APPROVAL_ENVIRONMENT: >-
+            ${{ github.event_name == 'pull_request_target' && inputs.setup-qnx-sdp &&
+                github.event.pull_request.head.repo.full_name != '' &&
+                github.event.pull_request.head.repo.full_name != github.repository &&
+                inputs.environment-name || '' }}
           SETUP_QNX_SDP: ${{ inputs.setup-qnx-sdp }}
           QNX_CREDENTIALS_PRESENT: ${{ secrets.qnx-license != '' && secrets.qnx-user != '' && secrets.qnx-password != '' }}
         run: |
@@ -205,7 +216,8 @@ jobs:
               checkout_repository = pr_repository
               checkout_revision = os.environ['PR_HEAD_SHA']
               # A fork's source repository differs from the repository running
-              # the workflow, so only that case runs behind the approval environment.
+              # the workflow, so only that case must run behind the selected
+              # approval environment.
               if pr_repository != caller_repository and not os.environ['APPROVAL_ENVIRONMENT']:
                   raise SystemExit('Fork execution requires an approval environment.')
           if not re.fullmatch(r'[0-9a-fA-F]{40}', checkout_revision):

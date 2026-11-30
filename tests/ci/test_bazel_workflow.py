@@ -270,6 +270,8 @@ def test_coverage_upload_selects_archive_or_nested_workspace_test_reports(tmp_pa
 
 
 PR_EVENTS = ('pull_request', 'pull_request_target')
+# Events whose payload describes a PR, including events that never build fork code.
+PR_PAYLOAD_EVENTS = (*PR_EVENTS, 'pull_request_review')
 
 
 def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
@@ -277,20 +279,21 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     """Evaluate a workflow expression using explicit event and input values."""
     if head_repository is None:
         head_repository = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
-    pull_request = event in PR_EVENTS
+    pull_request = event in PR_PAYLOAD_EVENTS
     # Replace longer property paths before their github.event.pull_request prefix.
     values = {
         'contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)':
             pull_request and label.casefold() in {item.casefold() for item in labels},
         'github.event_name': event,
         'github.event.pull_request.head.repo.full_name': head_repository if pull_request else '',
-        'github.event.pull_request': pull_request,
         'github.repository': DEFAULTS['REPOSITORY'],
         'inputs.setup-qnx-sdp': qnx,
         'inputs.fork-pr-label': label,
         'inputs.environment-name': environment,
     }
     expression = expression.strip().removeprefix('${{').removesuffix('}}').strip()
+    # The URL is only checked for emptiness; any non-empty text represents it.
+    expression = re.sub(r"format\([^)]*\)", "'url'", expression)
     for key, value in values.items():
         expression = expression.replace(key, repr(value))
     expression = expression.replace('&&', ' and ').replace('||', ' or ')
@@ -320,6 +323,8 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     ('pull_request', True, False, '', [], '', False, 'success'),
     ('pull_request', False, False, 'test-qnx', [], '', False, 'success'),
     ('pull_request', False, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
+    # Other events with a PR payload are not subject to the fork label filter.
+    ('pull_request_review', True, False, 'test-qnx', [], '', False, 'success'),
     # Trusted events always run directly, independently of labels and forks.
     ('merge_group', True, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
     ('merge_group', False, False, 'test-qnx', [], '', False, 'success'),
@@ -337,10 +342,12 @@ def test_event_label_approval_and_validation_paths(tmp_path, event, fork, qnx, l
         assert not can_start
         return
     assert can_start
-    assert evaluate(JOBS['bazel']['environment']['name'], **context) == (environment if gated else '')
+    selected = evaluate(JOBS['bazel']['environment']['name'], **context)
+    assert selected == (environment if gated else '')
+    assert bool(evaluate(JOBS['bazel']['environment']['url'], **context)) == gated
     head = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
     result = run_step('Validate request', tmp_path, BUILD_TARGETS='//...', EVENT_NAME=event,
-                      PR_HEAD_REPOSITORY=head, APPROVAL_ENVIRONMENT=environment,
+                      PR_HEAD_REPOSITORY=head, APPROVAL_ENVIRONMENT=selected,
                       SETUP_QNX_SDP=str(qnx).lower(), QNX_CREDENTIALS_PRESENT='true')
     if outcome == 'failure':
         assert result.returncode != 0
@@ -374,8 +381,14 @@ def test_single_job_reviews_and_checks_out_the_validated_revision():
     assert set(JOBS) == {'bazel'}
     assert 'needs' not in JOBS['bazel']
     environment = JOBS['bazel']['environment']
-    assert 'inputs.environment-name' in environment['name']
     assert 'github.event.pull_request.head.sha' in environment['url']
+    # Validation must see the environment GitHub actually selected, so a fork
+    # target run without approval fails closed instead of trusting the input.
+    validate = next(step for step in STEPS if step.get('name') == 'Validate request')
+    normalize = lambda text: ' '.join(text.split())
+    assert normalize(validate['env']['APPROVAL_ENVIRONMENT']) == normalize(environment['name'])
+    selection = normalize(environment['name']).removesuffix("inputs.environment-name || '' }}")
+    assert normalize(environment['url']).startswith(selection)
     checkout = next(step for step in STEPS if step.get('name') == 'Checkout repository')
     assert checkout['with']['ref'] == '${{ steps.validate.outputs.checkout-sha }}'
     assert checkout['with']['repository'] == '${{ steps.validate.outputs.checkout-repository }}'
@@ -387,6 +400,8 @@ def test_missing_pr_repository_fails_before_checkout(tmp_path, event):
     """A deleted head repository must produce a validation error instead of a checkout."""
     context = dict(event=event, head_repository='', label='test-qnx', labels=['test-qnx'])
     assert evaluate(JOBS['bazel']['if'], **context)
+    # Approval would be unusable, so the job starts directly and fails validation.
+    assert evaluate(JOBS['bazel']['environment']['name'], **context) == ''
     result = run_step('Validate request', tmp_path, EVENT_NAME=event, BUILD_TARGETS='//...',
                       PR_HEAD_REPOSITORY='', SETUP_QNX_SDP='true', QNX_CREDENTIALS_PRESENT='true')
     assert result.returncode != 0

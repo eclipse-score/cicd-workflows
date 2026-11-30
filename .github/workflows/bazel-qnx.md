@@ -115,7 +115,7 @@ concurrency:
 jobs:
   qnx:
     # Internal PRs run on pull_request, fork PRs on pull_request_target.
-    # The other PR event skips this job once, before any matrix is expanded.
+    # The other PR event skips this job.
     if: >-
       !github.event.pull_request ||
       (github.event_name == 'pull_request_target') ==
