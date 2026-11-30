@@ -276,19 +276,21 @@ PR_PAYLOAD_EVENTS = (*PR_EVENTS, 'pull_request_review')
 
 def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
              label='', labels=(), environment='workflow-approval', head_repository=None,
-             actor='contributor'):
+             actor='contributor', author=None):
     """Evaluate a workflow expression using explicit event and input values."""
     if head_repository is None:
         head_repository = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
     pull_request = event in PR_PAYLOAD_EVENTS
     # Replace longer property paths before their github.event.pull_request prefix.
     labelled = {item.casefold() for item in labels} if pull_request else set()
+    author = author or actor
     values = {
         'contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)':
             label.casefold() in labelled,
         "contains(github.event.pull_request.labels.*.name, 'test-qnx')": 'test-qnx' in labelled,
         'github.event_name': event,
         'github.event.pull_request.head.repo.full_name': head_repository if pull_request else '',
+        'github.event.pull_request.user.login': author if pull_request else '',
         'github.event.pull_request': pull_request,
         'github.repository': DEFAULTS['REPOSITORY'],
         'github.actor': actor,
@@ -316,23 +318,26 @@ def documented_qnx_conditions():
             if isinstance(example, dict) and 'if' in example.get('jobs', {}).get('qnx', {})]
 
 
-@pytest.mark.parametrize('event, fork, actor, runs', [
-    ('pull_request', False, 'maintainer', True),
-    ('pull_request_target', False, 'maintainer', False),
-    ('pull_request', True, 'contributor', False),
-    ('pull_request_target', True, 'contributor', True),
-    # Dependabot receives no Actions secrets on pull_request.
-    ('pull_request', False, 'dependabot[bot]', False),
-    ('pull_request_target', False, 'dependabot[bot]', True),
-    ('merge_group', False, 'maintainer', True),
-    ('push', False, 'maintainer', True),
-    ('workflow_dispatch', False, 'maintainer', True),
+@pytest.mark.parametrize('event, fork, author, actor, runs', [
+    ('pull_request', False, 'maintainer', 'maintainer', True),
+    ('pull_request_target', False, 'maintainer', 'maintainer', False),
+    ('pull_request', True, 'contributor', 'contributor', False),
+    ('pull_request_target', True, 'contributor', 'contributor', True),
+    # Dependabot PRs receive no Actions secrets on pull_request. Routing by
+    # author keeps them on pull_request_target when a maintainer pushes or labels.
+    ('pull_request', False, 'dependabot[bot]', 'dependabot[bot]', False),
+    ('pull_request_target', False, 'dependabot[bot]', 'dependabot[bot]', True),
+    ('pull_request', False, 'dependabot[bot]', 'maintainer', False),
+    ('pull_request_target', False, 'dependabot[bot]', 'maintainer', True),
+    ('merge_group', False, 'maintainer', 'maintainer', True),
+    ('push', False, 'maintainer', 'maintainer', True),
+    ('workflow_dispatch', False, 'maintainer', 'maintainer', True),
 ])
 @pytest.mark.parametrize('labels', [[], ['test-qnx']])
-def test_documented_callers_route_each_pr_to_one_event(event, fork, actor, runs, labels):
+def test_documented_callers_route_each_pr_to_one_event(event, fork, author, actor, runs, labels):
     """The guide's examples run each PR once, on the event that provides QNX credentials."""
     plain, opt_in = documented_qnx_conditions()
-    context = dict(event=event, fork=fork, actor=actor, labels=labels)
+    context = dict(event=event, fork=fork, author=author, actor=actor, labels=labels)
     assert evaluate(plain, **context) == runs
     # The opt-in variant additionally requires the label on PR events only.
     selected = 'test-qnx' in labels or event not in PR_EVENTS

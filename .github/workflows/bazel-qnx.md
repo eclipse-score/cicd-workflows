@@ -132,14 +132,14 @@ concurrency:
 
 jobs:
   qnx:
-    # Internal PRs run on pull_request. Fork PRs need approval and Dependabot
-    # PRs receive no Actions secrets on pull_request, so both run on
+    # Internal PRs run on pull_request. Fork PRs need approval and PRs opened by
+    # Dependabot receive no Actions secrets on pull_request, so both run on
     # pull_request_target. The other PR event skips this job.
     if: >-
       !github.event.pull_request ||
       (github.event_name == 'pull_request_target') ==
       (github.event.pull_request.head.repo.full_name != github.repository ||
-       github.actor == 'dependabot[bot]')
+       github.event.pull_request.user.login == 'dependabot[bot]')
     uses: eclipse-score/cicd-workflows/.github/workflows/bazel.yml@<sha>
     with:
       setup-qnx-sdp: true
@@ -169,8 +169,8 @@ fails with an explanation. `pull_request_target` is supported only with
 Dependabot PRs run with QNX credentials and without approval, as with any
 `pull_request_target` setup. This trusts dependency updates from Dependabot like
 internal branches, although GitHub withholds Actions secrets from them on
-`pull_request`. When a maintainer pushes to a Dependabot branch, that revision
-runs on `pull_request` instead.
+`pull_request`. The condition routes by PR author, so maintainer pushes and
+labels on a Dependabot PR also use `pull_request_target`.
 
 GitHub reads `pull_request_target` workflows from the default branch, but
 `pull_request` workflows from the PR's merge revision. When an existing caller
@@ -239,7 +239,7 @@ jobs:
       !github.event.pull_request ||
       (github.event_name == 'pull_request_target') ==
       (github.event.pull_request.head.repo.full_name != github.repository ||
-       github.actor == 'dependabot[bot]') &&
+       github.event.pull_request.user.login == 'dependabot[bot]') &&
       contains(github.event.pull_request.labels.*.name, 'test-qnx')
     # Keep uses, with and secrets from the QNX example above.
 ```
