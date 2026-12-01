@@ -21,7 +21,7 @@ DEFAULTS = dict(BUILD_TARGETS='', TEST_TARGETS='', BAZEL_ARGS='', BUILD_ARGS='',
                 EVENT_NAME='pull_request', EVENT_SHA='a' * 40, REPOSITORY='score/module',
                 PR_HEAD_SHA='b' * 40, PR_HEAD_REPOSITORY='contributor/module',
                 FORK_PR_LABEL='', APPROVAL_ENVIRONMENT='workflow-approval',
-                WORKING_DIRECTORY='.', ARTIFACT_NAME='', BAZEL_CONFIGS='',
+                WORKING_DIRECTORY='.', ARTIFACT_NAME='', EXTRA_ARTIFACT_PATHS='', BAZEL_CONFIGS='',
                 TEST_COMMAND='test', COVERAGE_JUSTIFICATIONS='', COVERAGE_THRESHOLD='100',
                 SETUP_QNX_SDP='false', QNX_CREDENTIALS_PRESENT='false', QNX_BAZELRC='')
 
@@ -233,6 +233,205 @@ def test_workspace_must_exist_inside_checkout(tmp_path, directory):
                     WORKING_DIRECTORY=directory).returncode != 0
 
 
+def test_extra_artifact_paths_input_reaches_the_prepare_step():
+    prepare = next(step for step in STEPS if step.get('id') == 'prepare')
+    assert prepare['env']['EXTRA_ARTIFACT_PATHS'] == '${{ inputs.extra-artifact-paths }}'
+
+
+# The upload scenarios below use a nested workspace so that the tests also show
+# that extra paths are anchored to `working-directory`, not to the checkout root.
+UPLOAD_WORKSPACE = 'examples/integration'
+
+# Standard Bazel test reports, which test jobs always upload.
+TEST_REPORTS = {
+    'bazel-testlogs/pkg/test/test.xml',
+    'bazel-testlogs/pkg/test/test.log',
+}
+
+# Outputs that consumer repositories want to upload in addition to the reports.
+REQUESTED_OUTPUTS = {
+    'bazel-testlogs/platform_integration_tests/group/test/test.outputs/trace.dlt',
+    'bazel-testlogs/tests/compatibility/consumers/test.outputs/consumer/report.txt',
+    'bazel-bin/sbom.spdx.json',
+}
+
+# A build output that nobody asked for; it must never be uploaded.
+UNREQUESTED_OUTPUT = 'bazel-bin/unrequested.txt'
+
+# The caller's `extra-artifact-paths` input selecting REQUESTED_OUTPUTS with a
+# glob, a directory and a single file. The blank line must be ignored.
+EXTRA_ARTIFACT_PATHS = '''
+bazel-testlogs/platform_integration_tests/*/*/test.outputs/*.dlt
+
+bazel-testlogs/tests/compatibility/consumers/test.outputs/consumer/
+bazel-bin/sbom.spdx.json
+'''
+
+# The coverage report is created outside the workspace, in the runner's temp directory.
+COVERAGE_REPORT = 'coverage-report/index.html'
+
+# Validation inputs for the three kinds of Bazel jobs.
+JOB_REQUESTS = {
+    'test': dict(TEST_TARGETS='//...'),
+    'coverage': dict(TEST_TARGETS='//...', TEST_COMMAND='coverage'),
+    'build': dict(BUILD_TARGETS='//...'),
+}
+
+
+def in_workspace(paths):
+    """Return workspace-relative paths relative to the test root, like the upload results."""
+    return {f'{UPLOAD_WORKSPACE}/{path}' for path in paths}
+
+
+def read_step_outputs(root):
+    """Parse the step's GITHUB_OUTPUT file, including multiline `name<<DELIMITER` values."""
+    output_file = root / 'output'
+    lines = output_file.read_text().splitlines() if output_file.exists() else []
+    outputs = {}
+    while lines:
+        line = lines.pop(0)
+        multiline = re.fullmatch(r'([\w-]+)<<(.+)', line)
+        if multiline:
+            name, delimiter = multiline.groups()
+            end = lines.index(delimiter)
+            outputs[name], lines = '\n'.join(lines[:end]), lines[end + 1:]
+        else:
+            name, value = line.split('=', 1)
+            outputs[name] = value
+    return outputs
+
+
+def create_bazel_outputs(root, workspace, files):
+    """Create files the way Bazel does: in an output base, linked into the workspace.
+
+    Bazel places `bazel-bin` and `bazel-testlogs` symlinks in the workspace, so
+    the upload must follow these symlinks to find the files.
+    """
+    for relative in files:
+        output_tree, path = relative.split('/', 1)
+        target = root / 'bazel-output-base' / output_tree
+        (target / path).parent.mkdir(parents=True, exist_ok=True)
+        (target / path).touch()
+        link = workspace / output_tree
+        if not link.exists():
+            link.symlink_to(target, target_is_directory=True)
+
+
+def expand_upload_paths(root, paths):
+    """Return the files actions/upload-artifact collects for the given `path` lines.
+
+    Like the upload action, this ignores blank lines, expands globs and uploads
+    directories recursively. Results are relative to the test root.
+    """
+    files = set()
+    for pattern in paths:
+        if not pattern:
+            continue
+        for match in root.glob(str(Path(pattern).relative_to(root))):
+            candidates = match.rglob('*') if match.is_dir() else [match]
+            files.update(str(path.relative_to(root)) for path in candidates if path.is_file())
+    return files
+
+
+def run_bazel_job_upload(root, job, extra_artifact_paths=''):
+    """Run the workflow's report steps for one job and return the uploaded files.
+
+    Returns None if the upload step is skipped. The test root stands in for both
+    the checkout and the runner's temp directory.
+    """
+    workspace = root / UPLOAD_WORKSPACE
+    workspace.mkdir(parents=True)
+    request = JOB_REQUESTS[job]
+
+    # 1. Validation decides whether the job produces test reports at all.
+    validated = run_step('Validate request', root, **request)
+    assert validated.returncode == 0, validated.stderr
+    validate_outputs = read_step_outputs(root)
+
+    # 2. Preparation turns the inputs into absolute upload paths before Bazel runs.
+    prepared = run_step('Prepare workspace and report paths', root, WORKING_DIRECTORY=UPLOAD_WORKSPACE,
+                        EXTRA_ARTIFACT_PATHS=extra_artifact_paths)
+    assert prepared.returncode == 0, prepared.stderr
+    prepare_outputs = read_step_outputs(root)
+
+    # 3. Bazel runs and leaves reports, requested outputs and unrelated outputs.
+    create_bazel_outputs(root, workspace, TEST_REPORTS | REQUESTED_OUTPUTS | {UNREQUESTED_OUTPUT})
+    if job == 'coverage':
+        (root / COVERAGE_REPORT).parent.mkdir()
+        (root / COVERAGE_REPORT).write_text('coverage report')
+
+    # 4. Coverage jobs select the archived coverage report; other jobs skip this step.
+    coverage_outputs = {}
+    if job == 'coverage':
+        selected = run_step('Select coverage results', root)
+        assert selected.returncode == 0, selected.stderr
+        coverage_outputs = read_step_outputs(root)
+
+    # 5. The upload step's condition and `path` lines decide what is uploaded.
+    context = {
+        'always()': True,
+        'steps.prepare.outcome': 'success',
+        'steps.validate.outputs.has-results': validate_outputs['has-results'],
+        'steps.prepare.outputs.result-paths': prepare_outputs['result-paths'],
+        'steps.prepare.outputs.extra-artifact-paths': prepare_outputs.get('extra-artifact-paths', ''),
+        'steps.coverage-results.outputs.result-paths': coverage_outputs.get('result-paths', ''),
+    }
+    upload = next(step for step in STEPS if step.get('id') == 'upload')
+    if not evaluate(upload['if'], **context):
+        return None
+    # A path line can evaluate to several paths, so split again after evaluation.
+    paths = '\n'.join(evaluate(line, **context) for line in upload['with']['path'].splitlines())
+    return expand_upload_paths(root, paths.splitlines())
+
+
+def test_test_job_without_extra_paths_uploads_only_test_reports(tmp_path):
+    # Given a test job without extra-artifact-paths
+    # When the job uploads its results
+    uploaded = run_bazel_job_upload(tmp_path, 'test')
+
+    # Then only the XML and log reports are uploaded
+    assert uploaded == in_workspace(TEST_REPORTS)
+
+
+def test_test_job_uploads_extra_paths_together_with_test_reports(tmp_path):
+    # Given a test job that requests extra test and build outputs
+    # When the job uploads its results
+    uploaded = run_bazel_job_upload(tmp_path, 'test', EXTRA_ARTIFACT_PATHS)
+
+    # Then the artifact contains the test reports and the requested outputs, but
+    # no unrequested outputs
+    assert uploaded == in_workspace(TEST_REPORTS | REQUESTED_OUTPUTS)
+
+
+def test_coverage_job_uploads_extra_paths_together_with_coverage_report(tmp_path):
+    # Given a coverage job that requests extra test and build outputs
+    # When the job uploads its results
+    uploaded = run_bazel_job_upload(tmp_path, 'coverage', EXTRA_ARTIFACT_PATHS)
+
+    # Then the coverage report replaces the test reports, as without extra
+    # paths, and the requested outputs are added
+    assert uploaded == {COVERAGE_REPORT} | in_workspace(REQUESTED_OUTPUTS)
+
+
+def test_build_only_job_uploads_only_extra_paths(tmp_path):
+    # Given a build-only job that requests extra outputs
+    # When the job uploads its results
+    uploaded = run_bazel_job_upload(tmp_path, 'build', EXTRA_ARTIFACT_PATHS)
+
+    # Then the requested outputs are uploaded, but no test reports, because a
+    # build-only job does not produce any
+    assert uploaded == in_workspace(REQUESTED_OUTPUTS)
+
+
+def test_build_only_job_without_extra_paths_skips_the_upload(tmp_path):
+    # Given a build-only job without extra-artifact-paths
+    # When the job reaches the upload step
+    uploaded = run_bazel_job_upload(tmp_path, 'build')
+
+    # Then the upload step is skipped and no artifact is created
+    assert uploaded is None
+
+
 def test_coverage_upload_uses_the_centrally_selected_report_directory(tmp_path):
     report = tmp_path / 'coverage-report'
     report.mkdir()
@@ -305,7 +504,7 @@ PR_PAYLOAD_EVENTS = (*PR_EVENTS, 'pull_request_review')
 
 def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
              label='', labels=(), environment='workflow-approval', head_repository=None,
-             actor='contributor', author=None, changed_label=''):
+             actor='contributor', author=None, changed_label='', **extra_values):
     """Evaluate a workflow expression using explicit event and input values."""
     if head_repository is None:
         head_repository = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
@@ -332,9 +531,11 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     expression = expression.strip().removeprefix('${{').removesuffix('}}').strip()
     # The URL is only checked for emptiness; any non-empty text represents it.
     expression = re.sub(r"format\([^)]*\)", "'url'", expression)
-    for key, value in values.items():
-        # GitHub compares strings case-insensitively; the expressions use lowercase literals.
-        expression = expression.replace(key, repr(value.casefold() if isinstance(value, str) else value))
+    # GitHub compares strings case-insensitively. Preserve explicitly supplied
+    # values used as paths because the runner filesystem is case-sensitive.
+    values = {key: value.casefold() if isinstance(value, str) else value for key, value in values.items()}
+    for key, value in {**values, **extra_values}.items():
+        expression = expression.replace(key, repr(value))
     expression = expression.replace('&&', ' and ').replace('||', ' or ')
     # GitHub's ! negates only the next operand, unlike Python's lower-precedence not.
     expression = re.sub(r"!(?!=)\s*(True|False|'[^']*')", r'(not \1)', expression)

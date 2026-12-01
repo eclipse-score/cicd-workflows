@@ -143,12 +143,26 @@ approval and a complete caller workflow. It also covers optional
 
 Find reports under **Artifacts** on the GitHub Actions run page. Test jobs
 upload XML results and all `.log` files under `bazel-testlogs`. Coverage jobs
-upload the coverage report. Files are kept for seven days by default; change
-this with `retention-days`. Build-only jobs do not upload reports.
+upload the coverage report. Files are kept for seven days by default. Change
+this with `retention-days`.
 
 Available reports are uploaded after failures too. If coverage fails before an
-archive is available, the workflow uploads test XML and logs instead. Missing
-files produce a warning.
+archive is available, the workflow uploads test XML and logs instead.
+
+Use `extra-artifact-paths` to include additional files in the same artifact.
+List one file, directory, or glob per line, relative to the Bazel workspace
+selected by `working-directory`. Build-only jobs upload results when extra
+paths are supplied.
+The upload step warns when none of the selected paths match files.
+Combining paths can change the directory layout inside the artifact because
+the upload action uses their common ancestor as the archive root.
+
+```yaml
+with:
+  extra-artifact-paths: |
+    bazel-testlogs/platform_integration_tests/*/*/test.outputs/*.dlt
+    bazel-bin/sbom.spdx.json
+```
 
 Set `artifact-name` when another job needs a fixed name, or let the workflow
 generate a unique name. Use `needs.<job>.outputs.artifact-name` to download the
@@ -188,6 +202,7 @@ omitted. Supply at least one of `build-targets` and `test-targets`.
 | `runner-labels` | string | Empty | JSON runner label or array, such as `["self-hosted", "linux", "x64"]`. Overrides repository runner variables. |
 | `timeout-minutes` | number | `360` | Job timeout, including setup and execution. |
 | `artifact-name` | string | Empty | Uploaded report artifact name. Empty generates a unique name for the invocation. |
+| `extra-artifact-paths` | string | Empty | Additional workspace-relative file, directory, or glob paths to upload with the results, one per line. |
 | `retention-days` | number | `7` | Number of days to keep uploaded reports. |
 | `github-app-client-id` | string | Empty | GitHub App client ID for private dependencies. Supply `github-app-private-key` as a secret. |
 
@@ -220,4 +235,4 @@ Read outputs from a dependent job through `needs.<job>.outputs.<name>`.
 
 | Output | Meaning |
 | --- | --- |
-| `artifact-name` | Name of the uploaded report artifact. Empty if no artifact was created, including label-based skips, build-only jobs and runs with no report files. |
+| `artifact-name` | Name of the uploaded result artifact. Empty if no artifact was created. |

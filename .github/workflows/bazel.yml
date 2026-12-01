@@ -99,6 +99,9 @@ on:
       artifact-name:
         description: Result artifact name; empty generates a unique name for this invocation
         type: string
+      extra-artifact-paths:
+        description: Additional file, directory, or glob paths relative to the selected Bazel workspace, one per line
+        type: string
       retention-days:
         description: Number of days to keep uploaded reports
         type: number
@@ -269,6 +272,7 @@ jobs:
         env:
           WORKING_DIRECTORY: ${{ inputs.working-directory }}
           ARTIFACT_NAME: ${{ inputs.artifact-name }}
+          EXTRA_ARTIFACT_PATHS: ${{ inputs.extra-artifact-paths }}
         run: |
           import os
           from pathlib import Path
@@ -283,10 +287,20 @@ jobs:
           # These test reports also serve as the fallback if coverage cannot be archived.
           paths = [str(directory / pattern) for pattern in
                    ('bazel-testlogs/**/*.xml', 'bazel-testlogs/**/*.log')]
+          # Anchor each input line to the Bazel workspace. The upload action
+          # expands globs after Bazel runs and follows its output symlinks.
+          extra_paths = []
+          for line in os.environ['EXTRA_ARTIFACT_PATHS'].splitlines():
+              line = line.strip()
+              if not line:
+                  continue
+              extra_paths.append(str(directory / line))
           name = os.environ['ARTIFACT_NAME'] or f'bazel-tests-{uuid.uuid4().hex}'
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'artifact-name={name}\n')
               output.write('result-paths<<REPORT_PATHS\n' + '\n'.join(paths) + '\nREPORT_PATHS\n')
+              if extra_paths:
+                  output.write('extra-artifact-paths<<EXTRA_PATHS\n' + '\n'.join(extra_paths) + '\nEXTRA_PATHS\n')
 
       # Register cleanup before cache setup so credentials outlive its post step.
       - name: Configure Netrc for dependency downloads
@@ -418,10 +432,16 @@ jobs:
 
       - name: Upload results
         id: upload
-        if: ${{ always() && steps.validate.outputs.has-results == 'true' && steps.prepare.outcome == 'success' }}
+        if: >-
+          ${{ always() && steps.prepare.outcome == 'success' &&
+              (steps.validate.outputs.has-results == 'true' || steps.prepare.outputs.extra-artifact-paths != '') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.prepare.outputs.artifact-name }}
-          path: ${{ steps.coverage-results.outputs.result-paths || steps.prepare.outputs.result-paths }}
+          # Keep the coverage archive or test reports for jobs with tests.
+          # Build-only jobs contribute only the paths explicitly requested.
+          path: |
+            ${{ steps.validate.outputs.has-results == 'true' && (steps.coverage-results.outputs.result-paths || steps.prepare.outputs.result-paths) || '' }}
+            ${{ steps.prepare.outputs.extra-artifact-paths }}
           retention-days: ${{ inputs.retention-days }}
           if-no-files-found: warn
