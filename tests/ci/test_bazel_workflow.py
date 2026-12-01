@@ -187,7 +187,7 @@ def test_user_namespace_opt_in_lifts_the_host_restriction_only_when_needed(
     step = next(step for step in STEPS if step.get('name') == 'Allow unprivileged user namespaces')
     assert step['if'] == '${{ inputs.allow-unprivileged-userns }}'
     assert STEPS.index(step) < STEPS.index(next(step for step in STEPS
-                                                if step.get('name') == 'Execute Bazel commands'))
+                                                if step.get('name') == 'Setup Bazel with shared caching'))
     restricted = tmp_path / 'restricted'
     if not initially_allowed:
         restricted.touch()

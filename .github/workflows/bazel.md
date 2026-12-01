@@ -127,8 +127,9 @@ Ubuntu 24.04 restricts unprivileged user namespaces. The workflow exempts only
 Bazel's `linux-sandbox`. If your build or test tools create user namespaces
 themselves, for example bitbake isolating its tasks or a test harness that runs
 `unshare`, set `allow-unprivileged-userns: true`. This lifts the restriction
-for all processes on the runner for the rest of the job. Runners that already
-allow user namespaces are left unchanged; the job fails if they stay blocked.
+for all processes on the runner. Like the other host setup, such as the KVM
+access rule, it is not reverted after the job. Runners that already allow user
+namespaces are left unchanged; the job fails if they stay blocked.
 
 ## Run QNX checks on pull requests
 

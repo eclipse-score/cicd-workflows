@@ -344,22 +344,10 @@ jobs:
         if: ${{ inputs.setup-qemu }}
         uses: $/.github/actions/_setup-qemu
 
-      # Use the selected workspace's lockfile and Bazel version for cache setup.
-      # QNX SDK archives and extracted SDK files must stay out of Actions caches.
-      # The disk cache contains build outputs and test results and remains enabled.
-      - name: Setup Bazel with shared caching
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@ee1eb410c572e2a97ae27488f8401887ec331de3
-        with:
-          disk-cache-key: ${{ inputs.cache-key || github.job }}
-          working-directory: ${{ inputs.working-directory }}
-          repository-cache-restore: ${{ inputs.setup-qnx-sdp && 'false' || 'auto' }}
-          repository-cache-save: ${{ inputs.setup-qnx-sdp && 'false' || 'auto' }}
-          external-cache-restore: ${{ !inputs.setup-qnx-sdp }}
-          external-cache-save: ${{ !inputs.setup-qnx-sdp }}
-
       # Ubuntu restricts unprivileged user namespaces through AppArmor. The sandbox
-      # action below exempts only Bazel's linux-sandbox; this lifts the restriction
-      # for every process on the runner, such as bitbake isolating its tasks.
+      # step exempts only Bazel's linux-sandbox; this lifts the restriction for
+      # every process on the runner, such as bitbake isolating its tasks, before
+      # the first Bazel invocation. Like the other host setup, it is not reverted.
       # The sysctl is the one os_images, itf and reference_integration run today.
       # Runners that already allow namespaces, including containers with a
       # read-only sysctl, are left unchanged. The final probe fails if they
@@ -373,6 +361,19 @@ jobs:
             sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
             unshare --user --map-root-user true
           fi
+
+      # Use the selected workspace's lockfile and Bazel version for cache setup.
+      # QNX SDK archives and extracted SDK files must stay out of Actions caches.
+      # The disk cache contains build outputs and test results and remains enabled.
+      - name: Setup Bazel with shared caching
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@ee1eb410c572e2a97ae27488f8401887ec331de3
+        with:
+          disk-cache-key: ${{ inputs.cache-key || github.job }}
+          working-directory: ${{ inputs.working-directory }}
+          repository-cache-restore: ${{ inputs.setup-qnx-sdp && 'false' || 'auto' }}
+          repository-cache-save: ${{ inputs.setup-qnx-sdp && 'false' || 'auto' }}
+          external-cache-restore: ${{ !inputs.setup-qnx-sdp }}
+          external-cache-save: ${{ !inputs.setup-qnx-sdp }}
 
       # The sandbox action needs Bazel on PATH to locate its install base.
       - name: Enable Bazel sandbox
