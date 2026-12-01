@@ -80,6 +80,10 @@ on:
         description: Install qemu-system and qemu-utils and enable KVM access; the module's Bazel targets start the VM
         type: boolean
         default: false
+      allow-unprivileged-userns:
+        description: Allow unprivileged user namespaces for all processes, for tools that create them outside Bazel's sandbox
+        type: boolean
+        default: false
 
       runner-labels:
         description: Optional JSON runner label or array, overriding repository runner variables
@@ -352,6 +356,23 @@ jobs:
           repository-cache-save: ${{ inputs.setup-qnx-sdp && 'false' || 'auto' }}
           external-cache-restore: ${{ !inputs.setup-qnx-sdp }}
           external-cache-save: ${{ !inputs.setup-qnx-sdp }}
+
+      # Ubuntu restricts unprivileged user namespaces through AppArmor. The sandbox
+      # action below exempts only Bazel's linux-sandbox; this lifts the restriction
+      # for every process on the runner, such as bitbake isolating its tasks.
+      # The sysctl is the one os_images, itf and reference_integration run today.
+      # Runners that already allow namespaces, including containers with a
+      # read-only sysctl, are left unchanged. The final probe fails if they
+      # remain blocked.
+      - name: Allow unprivileged user namespaces
+        if: ${{ inputs.allow-unprivileged-userns }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! unshare --user --map-root-user true 2>/dev/null; then
+            sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+            unshare --user --map-root-user true
+          fi
 
       # The sandbox action needs Bazel on PATH to locate its install base.
       - name: Enable Bazel sandbox

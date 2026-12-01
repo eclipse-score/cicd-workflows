@@ -121,6 +121,15 @@ your Bazel targets or test wrapper start and stop the VM. QEMU setup is independ
 of QNX setup and can be used for other platforms. For Linux user-mode emulation,
 use `apt-packages: qemu-user`.
 
+## Allow user namespaces outside the Bazel sandbox
+
+Ubuntu 24.04 restricts unprivileged user namespaces. The workflow exempts only
+Bazel's `linux-sandbox`. If your build or test tools create user namespaces
+themselves, for example bitbake isolating its tasks or a test harness that runs
+`unshare`, set `allow-unprivileged-userns: true`. This lifts the restriction
+for all processes on the runner for the rest of the job. Runners that already
+allow user namespaces are left unchanged; the job fails if they stay blocked.
+
 ## Run QNX checks on pull requests
 
 Follow the [QNX PR guide](bazel-qnx.md#run-qnx-checks-on-pull-requests) for fork
@@ -174,6 +183,7 @@ omitted. Supply at least one of `build-targets` and `test-targets`.
 | `qnx-license-server` | string | Empty | Optional license server, such as `6287@license-server`, used with QNX setup. |
 | `qnx-credential-helper` | string | `.github/tools/qnx_credential_helper.py` | Download helper path relative to the checkout root, used with QNX setup. The file must exist. Empty disables helper setup. |
 | `setup-qemu` | boolean | `false` | Install `qemu-system` and `qemu-utils` and enable KVM access. Requires a runner with KVM, sudo and udev. |
+| `allow-unprivileged-userns` | boolean | `false` | Allow unprivileged user namespaces for all processes, not only Bazel's `linux-sandbox`. Requires sudo unless the runner already allows them. |
 | `runner-labels` | string | Empty | JSON runner label or array, such as `["self-hosted", "linux", "x64"]`. Overrides repository runner variables. |
 | `timeout-minutes` | number | `360` | Job timeout, including setup and execution. |
 | `artifact-name` | string | Empty | Uploaded report artifact name. Empty generates a unique name for the invocation. |

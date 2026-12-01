@@ -176,6 +176,35 @@ def test_qemu_host_preparation_installs_kvm_rule_and_propagates_failures(tmp_pat
         ]
 
 
+@pytest.mark.parametrize('initially_allowed, sysctl_works, expected_sudo_calls, succeeds', [
+    (True, True, 0, True),
+    (False, True, 1, True),
+    (False, False, 1, False),
+])
+def test_user_namespace_opt_in_lifts_the_host_restriction_only_when_needed(
+        tmp_path, initially_allowed, sysctl_works, expected_sudo_calls, succeeds):
+    """Simulate the AppArmor restriction with a marker file the fake sysctl removes."""
+    step = next(step for step in STEPS if step.get('name') == 'Allow unprivileged user namespaces')
+    assert step['if'] == '${{ inputs.allow-unprivileged-userns }}'
+    assert STEPS.index(step) < STEPS.index(next(step for step in STEPS
+                                                if step.get('name') == 'Execute Bazel commands'))
+    restricted = tmp_path / 'restricted'
+    if not initially_allowed:
+        restricted.touch()
+    (tmp_path / 'unshare').write_text(f'#!/bin/sh\ntest ! -e {restricted}\n')
+    (tmp_path / 'sudo').write_text(
+        f'#!/bin/sh\necho "$@" >> {tmp_path}/sudo-calls\n' +
+        (f'rm -f {restricted}\n' if sysctl_works else 'exit 1\n'))
+    for name in ('unshare', 'sudo'):
+        (tmp_path / name).chmod(0o755)
+    environment = {**os.environ, 'PATH': str(tmp_path) + os.pathsep + os.environ['PATH']}
+    result = subprocess.run([step['shell'], '-c', step['run']], env=environment, capture_output=True, text=True)
+    assert (result.returncode == 0) == succeeds, result.stderr
+    log = tmp_path / 'sudo-calls'
+    calls = log.read_text().splitlines() if log.exists() else []
+    assert calls == ['sysctl kernel.apparmor_restrict_unprivileged_userns=0'] * expected_sudo_calls
+
+
 def test_nested_workspace_selects_standard_test_reports_and_retains_explicit_name(tmp_path):
     (tmp_path / 'examples/integration').mkdir(parents=True)
     result = run_step('Prepare workspace and report paths', tmp_path,
