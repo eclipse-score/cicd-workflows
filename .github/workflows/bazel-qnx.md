@@ -221,7 +221,8 @@ concurrency:
 
 jobs:
   qnx:
-    # Route PRs as above; of all label changes, only test-qnx starts a build.
+    # Route PRs as above. Then run if this is no label event (github.event.label
+    # is unset, e.g. on a push, whatever labels the PR has) or test-qnx changed.
     if: >-
       !github.event.pull_request ||
       (github.event_name == 'pull_request_target') ==
