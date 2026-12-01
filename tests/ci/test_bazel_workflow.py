@@ -78,6 +78,18 @@ def test_internal_action_launches_its_script_in_the_selected_workspace(tmp_path,
     ]
 
 
+def test_harden_runner_audits_egress_from_the_first_step_for_every_caller():
+    """Harden Runner observes only steps that start after it, so it must run first.
+
+    The step has no condition because every caller gets the egress audit, and
+    audit mode records connections without blocking them.
+    """
+    first = STEPS[0]
+    assert re.fullmatch(r'step-security/harden-runner@[0-9a-f]{40}', first['uses'])
+    assert first['with'] == {'egress-policy': 'audit'}
+    assert 'if' not in first
+
+
 @pytest.mark.parametrize('action', ['setup-bazel-cache', 'unblock-user-namespace-for-linux-sandbox'])
 def test_bazel_setup_uses_the_selected_workspace(action):
     """Cache and sandbox setup must use the module workspace's Bazel version."""

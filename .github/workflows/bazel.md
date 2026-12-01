@@ -63,6 +63,8 @@ Commands use `--lockfile_mode=error`. Update the module's dependency lockfile if
 CI reports that dependency resolution would change it. Runner selection comes
 from repository variables, falling back to Ubuntu 24.04. Use `runner-labels`
 for a job-specific requirement and `disk-cleanup-level` to adjust disk cleanup.
+Every job starts with `step-security/harden-runner` in audit mode, which records
+the job's network egress without blocking it.
 See the [Reference](#reference) for all inputs, secrets and outputs.
 
 ## Collect coverage
