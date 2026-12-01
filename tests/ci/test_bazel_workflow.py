@@ -233,6 +233,18 @@ def test_workspace_must_exist_inside_checkout(tmp_path, directory):
                     WORKING_DIRECTORY=directory).returncode != 0
 
 
+@pytest.mark.parametrize('extra_path', [
+    '/etc/passwd', '../secret.txt', 'bazel-bin/../../secret.txt',
+    # The upload action's exclusion and comment syntax cannot be anchored to the workspace.
+    '!bazel-bin/unrequested.txt', '# SBOM',
+])
+def test_extra_artifact_paths_rejects_lines_it_cannot_anchor_to_the_workspace(tmp_path, extra_path):
+    prepared = run_step('Prepare workspace and report paths', tmp_path,
+                        EXTRA_ARTIFACT_PATHS=f'bazel-bin/sbom.spdx.json\n{extra_path}\n')
+    assert prepared.returncode != 0
+    assert 'extra-artifact-paths' in prepared.stderr and extra_path in prepared.stderr
+
+
 def test_extra_artifact_paths_input_reaches_the_prepare_step():
     prepare = next(step for step in STEPS if step.get('id') == 'prepare')
     assert prepare['env']['EXTRA_ARTIFACT_PATHS'] == '${{ inputs.extra-artifact-paths }}'

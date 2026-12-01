@@ -151,8 +151,9 @@ archive is available, the workflow uploads test XML and logs instead.
 
 Use `extra-artifact-paths` to include additional files in the same artifact.
 List one file, directory, or glob per line, relative to the Bazel workspace
-selected by `working-directory`. Build-only jobs upload results when extra
-paths are supplied.
+selected by `working-directory`. Absolute paths, `..` components, and the
+upload action's `!` exclusions and `#` comments are rejected. Build-only jobs
+upload results when extra paths are supplied.
 The upload step warns when none of the selected paths match files.
 Combining paths can change the directory layout inside the artifact because
 the upload action uses their common ancestor as the archive root.

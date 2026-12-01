@@ -288,12 +288,19 @@ jobs:
           paths = [str(directory / pattern) for pattern in
                    ('bazel-testlogs/**/*.xml', 'bazel-testlogs/**/*.log')]
           # Anchor each input line to the Bazel workspace. The upload action
-          # expands globs after Bazel runs and follows its output symlinks.
+          # expands globs after Bazel runs and follows its output symlinks, so
+          # the check is lexical: resolving would reject the Bazel output trees.
+          # Prefixing would turn the upload action's `!` exclusions and `#`
+          # comments into literal paths that silently match nothing.
           extra_paths = []
           for line in os.environ['EXTRA_ARTIFACT_PATHS'].splitlines():
               line = line.strip()
               if not line:
                   continue
+              if Path(line).is_absolute() or '..' in Path(line).parts:
+                  raise SystemExit(f'extra-artifact-paths must be relative to the Bazel workspace: {line}')
+              if line.startswith(('!', '#')):
+                  raise SystemExit(f'extra-artifact-paths does not support exclusions or comments: {line}')
               extra_paths.append(str(directory / line))
           name = os.environ['ARTIFACT_NAME'] or f'bazel-tests-{uuid.uuid4().hex}'
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
