@@ -8,7 +8,7 @@ name: Update consumer pins
 
 on:
   schedule:
-    - cron: '43 4 * * *' # Daily, away from the busy start of the hour (UTC).
+    - cron: '43 4 * * 1' # Mondays, away from the busy start of the hour (UTC).
   workflow_dispatch:
 
 # Serialize updates so two runs do not publish different candidates at once.

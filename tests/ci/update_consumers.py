@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Refresh consumer commit pins without changing their compatibility contracts.
 
-The daily workflow resolves current default-branch heads, tests that candidate
+The weekly workflow resolves current default-branch heads, tests that candidate
 catalog with the normal consumer matrix, and publishes it only after validation.
 This helper owns just the catalog edit: required checks, exception reasons and
 formatting remain reviewable and unchanged. Publishing belongs to the workflow.

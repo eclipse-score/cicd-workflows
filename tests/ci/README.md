@@ -50,9 +50,9 @@ The suite needs no consumer-specific files, write permissions or secrets. The
 workflow repository's `CI success` job covers its own common checks and all
 consumer scenarios.
 
-## Daily snapshot refresh
+## Weekly snapshot refresh
 
-The `Update consumer pins` workflow runs daily at 04:43 UTC and can also be
+The `Update consumer pins` workflow runs every Monday at 04:43 UTC and can also be
 started manually on `main`. It resolves each consumer's default branch once,
 changes only commit pins and runs the same consumer scenarios against that exact
 candidate catalog. Required checks and documented exceptions stay unchanged.
