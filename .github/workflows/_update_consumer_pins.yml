@@ -43,7 +43,9 @@ jobs:
         run: uv run --locked python tests/ci/update_consumers.py
 
       - name: Validate the candidate catalog and updater
-        run: uv run --locked python -m pytest -v
+        # The Renovate config tests do not depend on the catalog; keep the
+        # refresh independent of Renovate image pulls.
+        run: uv run --locked python -m pytest -v -m "not renovate"
 
       # Pass the edited file to publishing separately from matrix job outputs:
       # a reusable-workflow matrix retains only one invocation's output values.

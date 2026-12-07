@@ -1,0 +1,14 @@
+# Renovate extraction fixture: workflow directory below the repository root.
+#
+# Read by tests/ci/renovate/test_extract.py; never executed. Covers the file
+# pattern: only the repository-root .github/workflows/ contains workflows.
+
+on: workflow_call
+
+jobs:
+  actions:
+    runs-on: ubuntu-latest
+    steps:
+      # Workflow file outside the repository-root .github/workflows/.
+      # EXPECT: none
+      - uses: eclipse-score/cicd-actions/nested-workflow@0123456789abcdef0123456789abcdef01234567 # nested-workflow/v1.0.0

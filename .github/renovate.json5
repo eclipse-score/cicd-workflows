@@ -137,6 +137,8 @@
     {
       // A custom manager extracts dependencies using named regex captures.
       // It does not execute the actions or workflows it finds.
+      // tests/ci/renovate/test_extract.py runs it against annotated fixtures;
+      // add a case there when changing the file patterns or matchStrings.
       customType: "regex",
       managerFilePatterns: [
         // Workflow YAML below the repository-root .github/workflows/ directory.

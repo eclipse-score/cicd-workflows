@@ -22,6 +22,9 @@ default = true
 # work identically under pytest locally and in the shared on-pr workflow.
 testpaths = ["tests/ci"]
 pythonpath = ["tests/ci"]
+# The consumer workflows deselect the Renovate config tests with
+# -m "not renovate"; the on-pr workflow runs the complete suite.
+markers = ["renovate: checks the central Renovate config"]
 
 [tool.ruff.lint]
 # Check undefined names and unused imports without imposing a formatting rewrite

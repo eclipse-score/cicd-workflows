@@ -1,0 +1,11 @@
+# Renovate extraction fixture: YAML file that is not an action definition.
+#
+# Read by tests/ci/renovate/test_extract.py; never executed. Covers the file
+# pattern: the name must be exactly action.yml or action.yaml.
+
+runs:
+  using: composite
+  steps:
+    # File name only ends in action.yml.
+    # EXPECT: none
+    - uses: eclipse-score/cicd-actions/wrong-file@0123456789abcdef0123456789abcdef01234567 # wrong-file/v1.0.0

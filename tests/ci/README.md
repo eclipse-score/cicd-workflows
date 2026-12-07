@@ -87,6 +87,9 @@ uv run --locked python -m pytest -v
 uv run --locked ruff check tests/ci
 ```
 
+The [Renovate config tests](renovate/README.md) run the Renovate Docker image
+and are skipped without Docker. Add `-m "not renovate"` to leave them out.
+
 All workflow helper calls use the same locked project environment. `--locked`
 rejects dependency changes without a matching lockfile update. After deliberately
 changing dependencies, run `uv lock` and commit `pyproject.toml` and `uv.lock`
@@ -152,3 +155,8 @@ and cache policy, absolute download helpers and license-server configuration in
 nested workspaces. The QEMU shell step runs against a fake `sudo` to verify KVM
 rule installation and error propagation without changing the host. They do not
 download a QNX SDK, validate a license, install QEMU or boot a guest system.
+
+## Renovate config tests
+
+The tests of the central Renovate configuration and their fixtures live in
+[`renovate/`](renovate/README.md).

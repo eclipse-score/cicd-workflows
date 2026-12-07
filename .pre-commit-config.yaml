@@ -24,3 +24,5 @@ repos:
     rev: v0.21.0
     hooks:
       - id: yamlfmt
+        # Renovate fixtures keep deliberately irregular spacing and quoting.
+        exclude: ^tests/ci/renovate/fixtures/

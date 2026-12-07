@@ -1,0 +1,44 @@
+# Renovate extraction fixture: uses: lines that Renovate must ignore.
+#
+# Read by tests/ci/renovate/test_extract.py; never executed. Every line below
+# lies in a file Renovate scans, so only the line itself decides the outcome.
+#
+# Each case is a comment explaining why the line is not a component release,
+# an EXPECT comment saying none, and the uses: line under test. The test module
+# docstring explains the format.
+#
+# SHAs are placeholders; the regex only checks for 40 lowercase hex characters.
+
+on: workflow_call
+
+jobs:
+  actions:
+    runs-on: ubuntu-latest
+    steps:
+      # Commented-out step.
+      # EXPECT: none
+      # - uses: eclipse-score/cicd-actions/commented@0123456789abcdef0123456789abcdef01234567 # commented/v1.0.0
+
+      # SHA without a version comment.
+      # EXPECT: none
+      - uses: eclipse-score/cicd-actions/bare@0123456789abcdef0123456789abcdef01234567
+
+      # Ordinary version comment without a component; Dependabot handles these.
+      # EXPECT: none
+      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v6.0.0
+
+      # Component tag as the ref instead of a SHA.
+      # EXPECT: none
+      - uses: eclipse-score/cicd-actions/direct@direct/v1.0.0
+
+      # Abbreviated SHA.
+      # EXPECT: none
+      - uses: eclipse-score/cicd-actions/short@0123456 # short/v1.0.0
+
+      # SHA in upper case.
+      # EXPECT: none
+      - uses: eclipse-score/cicd-actions/upper@0123456789ABCDEF0123456789ABCDEF01234567 # upper/v1.0.0
+
+      # Docker image instead of an action.
+      # EXPECT: none
+      - uses: docker://alpine:3.22

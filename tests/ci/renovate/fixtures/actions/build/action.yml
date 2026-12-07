@@ -1,0 +1,11 @@
+# Renovate extraction fixture: composite action in a subdirectory.
+#
+# Read by tests/ci/renovate/test_extract.py; never executed. Covers the file
+# pattern: action.yml is scanned at any depth.
+
+runs:
+  using: composite
+  steps:
+    # Step in a nested action.yml.
+    # EXPECT: eclipse-score/cicd-actions/nested nested/v2.0.0
+    - uses: eclipse-score/cicd-actions/nested@0123456789abcdef0123456789abcdef01234567 # nested/v2.0.0

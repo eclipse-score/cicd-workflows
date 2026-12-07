@@ -1,0 +1,14 @@
+# Renovate extraction fixture: workflow with the .yaml extension.
+#
+# Read by tests/ci/renovate/test_extract.py; never executed. Covers the file
+# pattern: workflows may use .yml or .yaml.
+
+on: workflow_call
+
+jobs:
+  actions:
+    runs-on: ubuntu-latest
+    steps:
+      # Step in a workflow ending in .yaml.
+      # EXPECT: eclipse-score/cicd-actions/yaml-workflow yaml-workflow/v1.0.0
+      - uses: eclipse-score/cicd-actions/yaml-workflow@0123456789abcdef0123456789abcdef01234567 # yaml-workflow/v1.0.0

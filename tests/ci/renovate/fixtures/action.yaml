@@ -1,0 +1,11 @@
+# Renovate extraction fixture: composite action at the repository root.
+#
+# Read by tests/ci/renovate/test_extract.py; never executed. Covers the file
+# pattern: action definitions may also use the .yaml extension.
+
+runs:
+  using: composite
+  steps:
+    # Step in a root action.yaml.
+    # EXPECT: eclipse-score/cicd-actions/root-yaml root-yaml/v1.0.0
+    - uses: eclipse-score/cicd-actions/root-yaml@0123456789abcdef0123456789abcdef01234567 # root-yaml/v1.0.0

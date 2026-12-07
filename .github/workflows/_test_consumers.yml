@@ -28,7 +28,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Test catalog validation and outcome assertions
-        run: uv run --locked python -m pytest -v
+        # The Renovate config tests run once per PR in the on-pr workflow.
+        run: uv run --locked python -m pytest -v -m "not renovate"
 
       - name: Lint Python helpers
         run: uv run --locked ruff check tests/ci

@@ -1,0 +1,58 @@
+# Renovate extraction fixture: uses: lines that Renovate must extract.
+#
+# Read by tests/ci/renovate/test_extract.py; never executed. Renovate sees this
+# directory as a repository root, so this file is a regular workflow for it.
+#
+# Each case is a comment describing what it covers, an EXPECT comment with the
+# depName and currentValue Renovate must extract, and the uses: line under test.
+# The test module docstring explains the format.
+#
+# SHAs are placeholders; the regex only checks for 40 lowercase hex characters.
+
+on: workflow_call
+
+jobs:
+  reusable-workflow:
+    # Job-level reusable workflow call: no "- " before uses:.
+    # EXPECT: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml on-pr/v0.0.1
+    uses: eclipse-score/cicd-workflows/.github/workflows/on-pr.yml@0123456789abcdef0123456789abcdef01234567 # on-pr/v0.0.1
+
+  actions:
+    runs-on: ubuntu-latest
+    steps:
+      # Step-level action in a subdirectory of the repository.
+      # EXPECT: eclipse-score/cicd-actions/setup-bazel-cache setup-bazel-cache/v0.1.0
+      - uses: eclipse-score/cicd-actions/setup-bazel-cache@0123456789abcdef0123456789abcdef01234567 # setup-bazel-cache/v0.1.0
+
+      # Action at the repository root: the name has no action path.
+      # EXPECT: eclipse-score/root-action root-action/v1.2.3
+      - uses: eclipse-score/root-action@0123456789abcdef0123456789abcdef01234567 # root-action/v1.2.3
+
+      # Version numbers with several digits each.
+      # EXPECT: eclipse-score/cicd-actions/multi-digit multi-digit/v10.12.34
+      - uses: eclipse-score/cicd-actions/multi-digit@0123456789abcdef0123456789abcdef01234567 # multi-digit/v10.12.34
+
+      # Reference in double quotes.
+      # EXPECT: eclipse-score/cicd-actions/double-quoted double-quoted/v1.0.0
+      - uses: "eclipse-score/cicd-actions/double-quoted@0123456789abcdef0123456789abcdef01234567" # double-quoted/v1.0.0
+
+      # Reference in single quotes.
+      # EXPECT: eclipse-score/cicd-actions/single-quoted single-quoted/v1.0.0
+      - uses: 'eclipse-score/cicd-actions/single-quoted@0123456789abcdef0123456789abcdef01234567' # single-quoted/v1.0.0
+
+      # Extra spaces around the reference and none after the #.
+      # EXPECT: eclipse-score/cicd-actions/spaced spaced/v1.0.0
+      - uses:   eclipse-score/cicd-actions/spaced@0123456789abcdef0123456789abcdef01234567   #spaced/v1.0.0
+
+      # Explanation after the version: only the first word is the version.
+      # EXPECT: eclipse-score/cicd-actions/explained explained/v1.0.0
+      - uses: eclipse-score/cicd-actions/explained@0123456789abcdef0123456789abcdef01234567 # explained/v1.0.0 until X is fixed
+
+      # Version without the "v" prefix.
+      # EXPECT: eclipse-score/cicd-actions/no-v no-v/1.0.0
+      - uses: eclipse-score/cicd-actions/no-v@0123456789abcdef0123456789abcdef01234567 # no-v/1.0.0
+
+      - name: Step with a name before the action
+        # Step whose first key is name, so uses has no "- " before it.
+        # EXPECT: eclipse-score/cicd-actions/later-key later-key/v1.0.0
+        uses: eclipse-score/cicd-actions/later-key@0123456789abcdef0123456789abcdef01234567 # later-key/v1.0.0

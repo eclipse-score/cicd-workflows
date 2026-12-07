@@ -46,6 +46,8 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Run renovate
+        # Runs the action's default Renovate major tag, which action updates
+        # raise; tests/ci/renovate/test_extract.py runs the same image.
         uses: renovatebot/github-action@acdd6bda8b035c99ce59d5675816af2aa65a1774 # v46.3.14
         with:
           token: ${{ secrets.SCORE_BOT_CLASSIC_PAT }}
