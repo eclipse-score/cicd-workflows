@@ -25,13 +25,13 @@ consumers:
   # including its pre-commit hooks and root Bazel format/copyright targets.
   - name: module-template
     repository: eclipse-score/module_template
-    ref: 02ec6f4f0b773969bdfb9080006ca44bef1504c3
+    ref: 59665c308cfdef5df68d030f7cb6ceb0b47f5f1c
     required-checks: [pre-commit, format, copyright, module-tidy, lockfile]
 
   # Persistency runs its format and copyright checks from //tools.
   - name: persistency
     repository: eclipse-score/persistency
-    ref: c3145bdfaf0f4841c5172ff1900bf14fe07f3524
+    ref: eadba546cb8c85c575b9a752df34ae2c77788c12
     required-checks: [pre-commit, format, copyright, module-tidy, lockfile]
     overrides:
       format-target:
@@ -44,37 +44,37 @@ consumers:
   # Documentation tooling: pre-commit includes Bazel-backed IDE and type checks.
   - name: docs-as-code
     repository: eclipse-score/docs-as-code
-    ref: 1e00f6ca86083c2191b570118365593e0108899c
+    ref: 084071d084751b316cb361ec55d4211a5007ce8c
     required-checks: [pre-commit, module-tidy, lockfile]
 
   # Coverage tooling: Bazel-backed pre-commit hooks without root check targets.
   - name: coverage-tool
     repository: eclipse-score/coverage_tool
-    ref: 0af788e8857ee914721734c63f4004006624771e
+    ref: fe013fe6f1007e57c4dec2d30c54193aea084e52
     required-checks: [pre-commit, module-tidy, lockfile]
 
   # Python tooling: covers the standalone uv/pytest path and pre-commit hooks.
   - name: tools
     repository: eclipse-score/tools
-    ref: e976eab4c4abe3fa4c7a6387be10dccc29c7e98d
+    ref: c061d94edfeac7052079af2c0d2e6db6dfc2ec72
     required-checks: [pre-commit, python-tests, copyright]
 
   # Registry maintenance: covers Python checks in a repository without Bazel.
   - name: bazel-registry
     repository: eclipse-score/bazel_registry
-    ref: 788ae937d6cf009658fa6291905ff964b3db9e0a
+    ref: 393d1e2873fc1981f52e6d63b8f2bd1b3e1533dd
     required-checks: [pre-commit, python-tests]
 
   # Toolchain definitions: root formatter/copyright checks without pre-commit.
   - name: bazel-cpp-toolchains
     repository: eclipse-score/bazel_cpp_toolchains
-    ref: 21086f86d302462bb235325c8e8d67a2c1b08eec
+    ref: 8711e6a7a1b86dbee6c0457ce26cccd46bb93820
     required-checks: [format, copyright, module-tidy, lockfile]
 
   # C++ foundations: checks live in //tools; match its existing PR configuration.
   - name: baselibs
     repository: eclipse-score/baselibs
-    ref: 5a4d1adb2c07c545a8678c8ec59c8a0dd79f603e
+    ref: 64b336c750cb6103824d1322d8125b9e381575d8
     required-checks: [format, copyright, module-tidy, lockfile]
     overrides:
       format-target:
@@ -90,7 +90,7 @@ consumers:
   # Time module: formatting and copyright entry points live in //tools.
   - name: time
     repository: eclipse-score/time
-    ref: ca199160bad504d3219fdbd09ea3feb890650d13
+    ref: 8ebbb7b05a5e1edbf1f4a83a058d8414ca8db86b
     required-checks: [format, copyright, module-tidy, lockfile]
     overrides:
       format-target:
@@ -116,13 +116,13 @@ consumers:
   # Process documentation: exercises a Bazel workspace with lockfile checks only.
   - name: process-description
     repository: eclipse-score/process_description
-    ref: 9e13d992b69bbcf6c1acf7236abd6bbb3d58c640
+    ref: 96ee8666e8514bdd9a862a62e93d1df37bdf7db1
     required-checks: [module-tidy, lockfile]
 
   # Action implementations: a non-Bazel repository with Node-backed pre-commit builds.
   - name: cicd-actions
     repository: eclipse-score/cicd-actions
-    ref: 034656500146c4ce0e100f0eeef7c17e7a4032da
+    ref: 92604d910af1122f9df441d94138759c8255ffaf
     required-checks: [pre-commit]
     overrides:
       skip-python-tests:
