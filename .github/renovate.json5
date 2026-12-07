@@ -236,6 +236,20 @@
       automerge: false,
       separateMajorMinor: true,
       separateMultipleMajor: true,
+      // Shorter titles than Renovate's default "update dependency
+      // eclipse-score/cicd-actions/setup-bazel-cache to setup-bazel-cache/v0.2.0".
+      // replace removes every regex match: the eclipse-score owner (other
+      // owners stay, so forks get distinct titles), the workflow directory, and
+      // the component prefix of the version. Results: "update
+      // cicd-actions/setup-bazel-cache to v0.2.0", "update
+      // cicd-workflows/on-pr.yml to v0.0.2"; the extension keeps a workflow
+      // apart from an action directory of the same name.
+      // Majors keep Renovate's "to v1": closing the PR declines the whole
+      // major. Renovate renders this text once more to decide grouping, while
+      // groupName is still set; that pass keeps the full tag so that different
+      // components with the same version do not look equal.
+      commitMessageTopic: "{{{replace '^eclipse-score/|\\.github/workflows/' '' depName}}}",
+      commitMessageExtra: "to {{#if isMajor}}{{{prettyNewMajor}}}{{else}}{{#if groupName}}{{{newValue}}}{{else}}{{{replace '^[^/]+/' '' newValue}}}{{/if}}{{/if}}",
     },
     {
       // Only release-version changes advance a pin. A moved tag or an existing
@@ -253,7 +267,10 @@
       description: "Group routine minor and patch component updates.",
       matchDepTypes: ["component-release"],
       matchUpdateTypes: ["minor", "patch"],
-      groupName: "GitHub Actions component updates",
+      // Title of PRs with several components: "update github actions components"
+      // (Renovate lowercases semantic commit titles).
+      // A branch with a single update keeps the per-component title above.
+      groupName: "GitHub Actions components",
       groupSlug: "gha-component-updates",
     },
     {
