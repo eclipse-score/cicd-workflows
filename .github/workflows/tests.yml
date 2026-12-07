@@ -99,10 +99,9 @@ jobs:
 
       - name: Install dependencies
         if: ${{ inputs.packages != '' }}
-        uses: eclipse-score/apt-install@d545215b973c4151236fcb3f75480dffcb914835 # main branch (2026-11-06)
+        uses: eclipse-score/apt-install@c1b9a8ff92a064cd3eac3a3e5071ae62ac7eb496 # v2.0.0
         with:
           packages: ${{ inputs.packages }}
-          cache: false
 
       - name: Setup Bazel with shared caching
         uses: eclipse-score/cicd-actions/setup-bazel-cache@e2a2a587a759b681632040ec1e1294015a0405f5 # setup-bazel-cache/v0.1.0

@@ -6,10 +6,9 @@ runs:
   using: composite
   steps:
     - name: Install QEMU emulators and disk utilities
-      uses: eclipse-score/apt-install@d545215b973c4151236fcb3f75480dffcb914835
+      uses: eclipse-score/apt-install@c1b9a8ff92a064cd3eac3a3e5071ae62ac7eb496 # v2.0.0
       with:
         packages: qemu-system qemu-utils
-        cache: false
     - name: Enable KVM access
       shell: bash
       # Reload the device rule for this runner process, without requiring a new login.
