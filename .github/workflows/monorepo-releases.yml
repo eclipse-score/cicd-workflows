@@ -11,6 +11,14 @@ on:
     branches: [main]
 
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Component to draft a GitHub release for, such as bazel. Leave empty for the overview only.
+        type: string
+        required: false
+
+env:
+  MONOREPO_RELEASE: git+https://github.com/eclipse-score/tools.git#subdirectory=monorepo_release
 
 jobs:
   overview:
@@ -20,14 +28,50 @@ jobs:
       contents: read
 
     steps:
+      # The tool fetches tags and full history itself.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Every local component tag and its history must be available.
-          fetch-depth: 0
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # No lock file to key the cache on; uvx resolves the tool on each run.
+          enable-cache: false
 
       - name: Compare releases
-        # The command also writes the overview to GITHUB_STEP_SUMMARY.
-        run: uv run --locked monorepo-releases
+        # The tool also appends the overview to GITHUB_STEP_SUMMARY.
+        run: uvx --from "$MONOREPO_RELEASE" monorepo-release status
+
+  draft:
+    if: github.event_name == 'workflow_dispatch' && inputs.draft != ''
+    runs-on: ubuntu-24.04
+
+    # Parallel runs could both miss the other's draft and create a duplicate.
+    concurrency:
+      group: monorepo-release-draft-${{ inputs.draft }}
+
+    permissions:
+      # Create the draft and see existing drafts.
+      contents: write
+
+    steps:
+      # The tool fetches tags and full history itself.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # No lock file to key the cache on; uvx resolves the tool on each run.
+          enable-cache: false
+
+      - name: Draft release
+        # The tool always drafts from the default branch, whichever ref started the run.
+        # An existing draft for the component is kept and only linked.
+        shell: bash
+        env:
+          COMPONENT: ${{ inputs.draft }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uvx --from "$MONOREPO_RELEASE" monorepo-release draft "$COMPONENT" --repo "$GITHUB_REPOSITORY" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
