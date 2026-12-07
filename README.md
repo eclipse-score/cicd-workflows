@@ -285,6 +285,7 @@ jobs:
 - The QNX build toolchain uses `qnx-sdp-github-token` to download the QNX SDP tarball stored as a release asset
   in [eclipse-score/qnx_sdp_pkg](https://github.com/eclipse-score/qnx_sdp_pkg). The token must have read access to that private repository.
   It is exposed as `GH_TOKEN` during dependency fetching, building, and testing; existing callers downloading the SDP from qnx.com can omit it.
+  Without it, `GH_TOKEN` holds the private-dependency token (`github-app-private-key` or `token`) if one is configured.
 - When `bazel-test-target` is supplied, test logs are uploaded from `<working-directory>/bazel-testlogs/**` using `test-log-artifact-name`, which defaults to `qnx-testlogs`.
 - Matrix callers must supply a unique `test-log-artifact-name` for each job to avoid artifact-name conflicts.
 - Include `github.run_attempt` in the artifact name when rerunning jobs must not conflict with artifacts from earlier attempts.

@@ -324,7 +324,7 @@ jobs:
           content: ${{ secrets.netrc }}
 
       - name: Configure access to private dependencies
-        uses: eclipse-score/cicd-actions/inter-repo-access@d8f1ca7808fe21b755ef3277d3581a1d57dec15f
+        uses: eclipse-score/cicd-actions/inter-repo-access@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # inter-repo-access/v0.0.2
         env:
           HAS_KEY: ${{ secrets.github-app-private-key != '' }}
           HAS_TOKEN: ${{ secrets.github-token != '' }}
@@ -338,7 +338,7 @@ jobs:
       # it performs. Cleanup then runs after the cache action's post step.
       - name: Setup QNX SDP
         if: ${{ inputs.setup-qnx-sdp }}
-        uses: eclipse-score/cicd-actions/setup-qnx-sdp@212bbf86267e9381da9d2daf962d12f6feafbc90
+        uses: eclipse-score/cicd-actions/setup-qnx-sdp@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-qnx-sdp/v0.0.0
         with:
           qnx-license: ${{ secrets.qnx-license }}
           qnx-user: ${{ secrets.qnx-user }}
@@ -378,7 +378,7 @@ jobs:
       # QNX SDK archives and extracted SDK files must stay out of Actions caches.
       # The disk cache contains build outputs and test results and remains enabled.
       - name: Setup Bazel with shared caching
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@ee1eb410c572e2a97ae27488f8401887ec331de3
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
           disk-cache-key: ${{ inputs.cache-key || github.job }}
           working-directory: ${{ inputs.working-directory }}

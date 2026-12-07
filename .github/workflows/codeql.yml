@@ -67,7 +67,7 @@ jobs:
       # Initializes the CodeQL tools for scanning.
 
       - name: Configure access to private dependencies
-        uses: eclipse-score/cicd-actions/inter-repo-access@63c3e9c93df76d76a1baca18e407745ddaeb2fca # main branch (2026-10-12)
+        uses: eclipse-score/cicd-actions/inter-repo-access@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # inter-repo-access/v0.0.2
         # An `if` condition cannot access secrets, so expose only their presence.
         env:
           HAS_GH_APP_PRIVATE_KEY: ${{ secrets.github-app-private-key != '' }}
