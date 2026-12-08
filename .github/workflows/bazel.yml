@@ -389,7 +389,7 @@ jobs:
 
       # The sandbox action needs Bazel on PATH to locate its install base.
       - name: Enable Bazel sandbox
-        uses: eclipse-score/cicd-actions/unblock-user-namespace-for-linux-sandbox@200452cc1decd28b69bf2c3ccc56b5a06e529522 # tolerate missing AppArmor kernel access (cicd-actions#102)
+        uses: eclipse-score/cicd-actions/unblock-user-namespace-for-linux-sandbox@558ce60d5da5afc60e976b3fd3efddddf7c338d1 # tolerate missing AppArmor kernel access (cicd-actions#102)
         with:
           working-directory: ${{ inputs.working-directory }}
 

@@ -210,7 +210,7 @@ jobs:
           external-cache-restore: false
           external-cache-save: false
 
-      - uses: eclipse-score/cicd-actions/unblock-user-namespace-for-linux-sandbox@200452cc1decd28b69bf2c3ccc56b5a06e529522 # tolerate missing AppArmor kernel access (cicd-actions#102)
+      - uses: eclipse-score/cicd-actions/unblock-user-namespace-for-linux-sandbox@558ce60d5da5afc60e976b3fd3efddddf7c338d1 # tolerate missing AppArmor kernel access (cicd-actions#102)
 
       - name: Setup QNX SDP usage
         uses: eclipse-score/cicd-actions/setup-qnx-sdp@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-qnx-sdp/v0.0.0
