@@ -170,6 +170,22 @@ def docker_available():
         return False
 
 
+def pull(name):
+    """Pull an image; return None on success, otherwise the error."""
+    try:
+        result = subprocess.run(['docker', 'pull', '--quiet', name], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return 'pull timed out'
+    if result.returncode == 0:
+        return None
+    return result.stderr or result.stdout or f'exit code {result.returncode}'
+
+
+def present(name):
+    """Return whether the image already exists locally."""
+    return subprocess.run(['docker', 'image', 'inspect', name], capture_output=True, timeout=60).returncode == 0
+
+
 def run_renovate(*arguments):
     """Run the Renovate image without network access; return its stdout.
 
@@ -197,12 +213,10 @@ def json_lines(output):
 
 @pytest.fixture(scope='module')
 def image():
-    """Return the Renovate image, pulled fresh once per test module.
+    """Return the Renovate image that production runs, pulled once per test module.
 
     Without Docker or without access to the action's action.yml, the tests
-    are skipped locally but fail in CI. If only the pull fails, a local run
-    uses an image already present instead. CI fails, because that image may
-    be an older release under the same tag than the one production pulls.
+    are skipped locally but fail in CI.
     """
     if not docker_available():
         skip_or_fail('Docker is not available')
@@ -210,16 +224,12 @@ def image():
         name = renovate_image()
     except OSError as error:
         skip_or_fail(f'cannot read the default Renovate version of renovatebot/github-action: {error}')
-    try:
-        pull = subprocess.run(['docker', 'pull', '--quiet', name], capture_output=True, text=True, timeout=600)
-        error = (pull.stderr or pull.stdout or f'exit code {pull.returncode}') if pull.returncode else None
-    except subprocess.TimeoutExpired:
-        error = 'pull timed out'
-    if error and os.environ.get('CI'):
+
+    error = pull(name)
+    # Locally, for example offline, fall back to an image already present. Not
+    # in CI: it may be an older release under the same tag than production pulls.
+    if error and (os.environ.get('CI') or not present(name)):
         pytest.fail(f'cannot pull {name}:\n{error}')
-    if error:
-        present = subprocess.run(['docker', 'image', 'inspect', name], capture_output=True, timeout=60)
-        assert present.returncode == 0, f'cannot pull {name} and it is not present locally:\n{error}'
     return name
 
 
