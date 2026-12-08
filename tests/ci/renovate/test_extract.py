@@ -200,8 +200,9 @@ def image():
     """Return the Renovate image, pulled fresh once per test module.
 
     Without Docker or without access to the action's action.yml, the tests
-    are skipped locally but fail in CI. If only the pull fails, an image
-    already present locally is used instead.
+    are skipped locally but fail in CI. If only the pull fails, a local run
+    uses an image already present instead. CI fails, because that image may
+    be an older release under the same tag than the one production pulls.
     """
     if not docker_available():
         skip_or_fail('Docker is not available')
@@ -214,6 +215,8 @@ def image():
         error = (pull.stderr or pull.stdout or f'exit code {pull.returncode}') if pull.returncode else None
     except subprocess.TimeoutExpired:
         error = 'pull timed out'
+    if error and os.environ.get('CI'):
+        pytest.fail(f'cannot pull {name}:\n{error}')
     if error:
         present = subprocess.run(['docker', 'image', 'inspect', name], capture_output=True, timeout=60)
         assert present.returncode == 0, f'cannot pull {name} and it is not present locally:\n{error}'
