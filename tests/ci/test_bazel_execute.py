@@ -14,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / '.github/actions/_b
 import execute
 
 
+# The execution fixture replaces preparation; tests of the hand-over restore it.
+DOWNLOAD_DEPENDENCIES = execute.download_dependencies
+
+
 @pytest.fixture
 def execution(monkeypatch, tmp_path):
     """Run main with a validated request, recording commands and their inherited environment."""
@@ -261,57 +265,91 @@ DOWNLOAD_ERROR = ('Error downloading [https://example.com/sdk]: '
                   'Checksum was abc123 but wanted def456\n')
 
 
-def test_resolution_succeeds_after_five_cooldowns(resolution_process, capsys: pytest.CaptureFixture[str]):
-    """Six attempts includes the first invocation; only failed attempts have a cooldown."""
+def test_resolution_succeeds_after_four_cooldowns(resolution_process, capsys: pytest.CaptureFixture[str]):
+    """Preparation has five of the six attempts; only failed attempts have a cooldown."""
     state = resolution_process
-    state.results.extend([(1, DOWNLOAD_ERROR)] * 5 + [(0, 'Dependencies ready\n')])
+    state.results.extend([(1, DOWNLOAD_ERROR)] * 4 + [(0, 'Dependencies ready\n')])
     argv = ['bazel', 'test', '--nobuild', '--', '//...']
     execute.download_dependencies(argv)
-    assert len(state.calls) == 6
+    assert len(state.calls) == 5
     assert all(command == argv for command, _ in state.calls)
-    assert state.delays == [30] * 5
+    assert state.delays == [30] * 4
     output = capsys.readouterr().out
     assert 'retrying in 30 seconds' in output
-    assert 'Resolve dependencies (6/6)' in output
+    assert 'Resolve dependencies (5/6)' in output
     assert 'Dependencies ready' in output
-    assert 'exhausted' not in output
+    assert 'last attempt' not in output
+
+
+ANALYSIS_ERROR = "ERROR: /src/lib/BUILD:3:10: no such target '//lib:missing'\n"
 
 
 @pytest.mark.parametrize('status, output, attempts, delays', [
     (0, 'Ready\n', 1, []),
-    (7, 'ERROR: invalid configuration\n', 1, []),
-    (23, DOWNLOAD_ERROR, 6, [30] * 5),
+    (1, ANALYSIS_ERROR, 1, []),
+    (32, DOWNLOAD_ERROR, 5, [30] * 5),
 ])
-def test_resolution_stops_on_success_unknown_error_or_exhaustion(
+def test_resolution_hands_over_after_success_build_failure_or_exhaustion(
     resolution_process, capsys: pytest.CaptureFixture[str], status: int, output: str,
     attempts: int, delays: list[int],
 ):
+    """Build failures in preparation are left to the command, which also makes the last attempt."""
     state = resolution_process
     state.results.extend([(status, output)] * attempts)
-    if status:
-        with pytest.raises(SystemExit) as error:
-            execute.download_dependencies(['bazel', 'build', '--nobuild', '//...'])
-        assert error.value.code == status
-    else:
-        execute.download_dependencies(['bazel', 'build', '--nobuild', '//...'])
+    execute.download_dependencies(['bazel', 'build', '--nobuild', '//...'])
     assert len(state.calls) == attempts
     assert state.delays == delays
     log = capsys.readouterr().out
-    if attempts == 6:
-        assert 'all 6 resolution attempts exhausted' in log
+    if attempts == 5:
+        assert ('::warning::Dependency download failed on attempt 5/6; '
+                'the command makes the last attempt in 30 seconds.') in log
     elif status:
         assert 'not retrying' in log
+    assert '::error::' not in log
 
 
-def test_resolution_failure_prevents_execution_and_later_phases(execution, monkeypatch: pytest.MonkeyPatch):
-    def fail_resolution(argv: list[str]):
-        raise SystemExit(7)
-
-    monkeypatch.setattr(execute, 'download_dependencies', fail_resolution)
+@pytest.mark.parametrize('status, output, expected', [
+    (2, 'ERROR: Unrecognized option: --kep_going\n', 2),
+    *[(status, output, 128 - status if status < 0 else status)
+      for status in (8, 33, 36, 37, 38, 45, -9, 137, 143)
+      for output in ('ERROR: Bazel stopped\n', DOWNLOAD_ERROR)],
+])
+def test_other_preparation_failures_stop_the_job(execution, resolution_process,
+                                                 monkeypatch: pytest.MonkeyPatch, status: int,
+                                                 output: str, expected: int):
+    """Invalid options, interruption, crashes or signals stop the job, even after download errors."""
+    monkeypatch.setattr(execute, 'download_dependencies', DOWNLOAD_DEPENDENCIES)
+    resolution_process.results.append((status, output))
     with pytest.raises(SystemExit) as error:
-        execution.run(BUILD_TARGETS='//lib/...', TEST_TARGETS='//...')
-    assert error.value.code == 7
+        execution.run(BUILD_TARGETS='//...', BUILD_ARGS='--keep_going')
+    assert error.value.code == expected
+    assert len(resolution_process.calls) == 1
+    assert resolution_process.delays == []
     assert execution.calls == []
+
+
+@pytest.mark.parametrize('preparation, attempts', [(ANALYSIS_ERROR, 1), (DOWNLOAD_ERROR, 5)])
+@pytest.mark.parametrize('failed', ['', 'build'])
+def test_failed_preparation_leaves_the_result_to_the_build(
+    execution, resolution_process, monkeypatch: pytest.MonkeyPatch,
+    preparation: str, attempts: int, failed: str,
+):
+    """With --keep_going, the build still covers targets that the failure does not affect.
+
+    A download can also recover before the build, which then succeeds.
+    """
+    monkeypatch.setattr(execute, 'download_dependencies', DOWNLOAD_DEPENDENCIES)
+    resolution_process.results.extend([(1, preparation)] * attempts)
+    request = dict(BUILD_TARGETS='//...', TEST_TARGETS='//...', BUILD_ARGS='--keep_going',
+                   FAIL_COMMAND=failed)
+    if failed:
+        with pytest.raises(SystemExit) as error:
+            execution.run(**request)
+        assert error.value.code == 23
+    else:
+        execution.run(**request)
+    assert len(resolution_process.calls) == attempts
+    assert [argv[1] for argv, _, _ in execution.calls] == (['build'] if failed else ['build', 'test'])
 
 
 @pytest.mark.parametrize('color', [False, True])
@@ -388,3 +426,52 @@ genrule(
     # The actual run still works with its rc override and executes exactly once.
     subprocess.run([*bazel, 'run', '//:reporter'], check=True)
     assert marker.read_text() == 'executed\n'
+
+
+@pytest.mark.skipif(not os.environ.get('BAZEL_TEST_BINARY'), reason='Set BAZEL_TEST_BINARY for real Bazel tests')
+def test_real_bazel_keep_going_builds_targets_unaffected_by_analysis_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+):
+    """With Bazel 8.8.2, an analysis error fails preparation but not the other targets.
+
+    The build still runs with the caller's --keep_going, produces the unaffected
+    output and fails the job with its own exit status.
+    """
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    (workspace / '.bazelversion').write_text('8.8.2\n')
+    (workspace / 'WORKSPACE').write_text('workspace(name="keep_going_test")\n')
+    (workspace / '.bazelrc').write_text(
+        'common --enable_bzlmod=false\n'
+        'common --enable_workspace=true\n'
+        'common --incompatible_autoload_externally=\n')
+    (workspace / 'BUILD.bazel').write_text('''
+genrule(name = "unaffected", outs = ["unaffected.txt"], cmd = "echo built > $@")
+genrule(name = "broken", srcs = ["//missing:file"], outs = ["broken.txt"], cmd = "cp $< $@")
+''')
+    # main() calls bazel from PATH; keep the test server out of the user's setup.
+    # Resolve the binary first, since a bare `bazel` would find the wrapper itself.
+    import shlex
+    import shutil
+
+    binary = shutil.which(os.environ['BAZEL_TEST_BINARY'])
+    assert binary, 'BAZEL_TEST_BINARY must name an executable'
+    binary = os.path.abspath(binary)
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    wrapper = bin_dir / 'bazel'
+    wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(binary)} --batch --nosystem_rc --nohome_rc "$@"\n')
+    wrapper.chmod(0o755)
+    monkeypatch.setenv('PATH', f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')
+    for key, value in dict(BUILD_TARGETS='//...', BUILD_ARGS='--keep_going', TEST_TARGETS='',
+                           TEST_COMMAND='test', BAZEL_ARGS='', BAZEL_CONFIGS='',
+                           SETUP_QNX_SDP='false').items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.chdir(workspace)
+
+    with pytest.raises(SystemExit) as error:
+        execute.main()
+
+    assert error.value.code == 1
+    assert (workspace / 'bazel-bin/unaffected.txt').read_text() == 'built\n'
+    assert not (workspace / 'bazel-bin/broken.txt').exists()

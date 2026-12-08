@@ -4,7 +4,8 @@
 
 Build and test targets enable their phases. Coverage runs the shared reporter
 after measurement. Build dependency analysis retries recognized download
-failures before execution. A failed command stops execution with its exit status.
+failures before execution and leaves build failures to the build itself. A
+failed command stops execution with its exit status.
 """
 
 import os
@@ -12,10 +13,31 @@ import re
 import shlex
 import subprocess
 import time
+from typing import Optional
 
 
+# Download attempts per build, including the build itself as the last one.
 RESOLUTION_ATTEMPTS = 6
 RESOLUTION_RETRY_DELAY = 30
+# Bazel exits with 1 when loading, analysis or the build failed.
+BUILD_FAILURE = 1
+# Bazel stopped instead of failing: interrupted, out of memory, local
+# environment problem, internal error or failed build event upload. Download
+# output must not override it; upload errors also mention timeouts.
+BAZEL_STOPPED = frozenset({8, 33, 36, 37, 38, 45})
+
+
+def stopped_status(returncode: int) -> Optional[int]:
+    """Return the exit status for a stopped Bazel process, or None if it failed.
+
+    Signals also stop it: subprocess reports them as negative values, and a
+    wrapper such as Bazelisk or a shell as 128 plus the signal number.
+    """
+    if returncode < 0:
+        return 128 - returncode
+    if returncode in BAZEL_STOPPED or returncode > 128:
+        return returncode
+    return None
 
 
 def retryable_download_failure(output: str) -> bool:
@@ -84,30 +106,39 @@ def run_resolution_attempt(argv: list[str], attempt: int) -> tuple[int, str]:
 
 
 def download_dependencies(argv: list[str]) -> None:
-    """Retry transient download failures, retaining successful downloads locally."""
-    for attempt in range(1, RESOLUTION_ATTEMPTS + 1):
+    """Retry transient download failures, retaining successful downloads locally.
+
+    Build failures in preparation do not fail the job; the actual command runs
+    next and reports them itself. After repeated download failures, that command
+    is the last attempt. This keeps --keep_going results for targets that a
+    failing package does not affect. Interruption, crashes and signals stop the
+    job right away, as do other failures, such as invalid options.
+    """
+    for attempt in range(1, RESOLUTION_ATTEMPTS):
         returncode, output = run_resolution_attempt(argv, attempt)
         if returncode == 0:
             return
+        stopped = stopped_status(returncode)
+        if stopped is not None:
+            raise SystemExit(stopped)
 
+        # Download failures are retried whatever their status: registry access,
+        # for example, fails with 32 rather than 1.
         if not retryable_download_failure(output):
+            if returncode != BUILD_FAILURE:
+                raise SystemExit(returncode)
             print(
                 "Dependency resolution failed without a recognized download error; "
-                + "not retrying.",
+                + "not retrying. The command runs and reports the failure.",
                 flush=True,
             )
-            raise SystemExit(returncode)
-        if attempt == RESOLUTION_ATTEMPTS:
-            print(
-                f"::error::Dependency download failed; all {RESOLUTION_ATTEMPTS} "
-                + "resolution attempts exhausted.",
-                flush=True,
-            )
-            raise SystemExit(returncode)
+            return
 
+        next_attempt = 'the command makes the last attempt' \
+            if attempt == RESOLUTION_ATTEMPTS - 1 else 'retrying'
         print(
             f"::warning::Dependency download failed on attempt {attempt}/{RESOLUTION_ATTEMPTS}; "
-            + f"retrying in {RESOLUTION_RETRY_DELAY} seconds.",
+            + f"{next_attempt} in {RESOLUTION_RETRY_DELAY} seconds.",
             flush=True,
         )
         time.sleep(RESOLUTION_RETRY_DELAY)
