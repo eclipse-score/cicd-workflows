@@ -152,3 +152,24 @@ Collector examples include `build/overall-result` in `devcontainer` and `ci/can_
 
 Either mechanism can be combined with any merge strategy or early-check policy.
 Verify that the configured required checks cover the intended jobs and handle intentional skips correctly.
+
+### Why collectors are recommended
+
+Required check names live in `.eclipsefdn`, while the jobs that report them live in the repository's workflows.
+With individual checks, every workflow change that adds, renames or splits a job also needs an `.eclipsefdn` change,
+and the two cannot land together:
+
+* **`.eclipsefdn` first:** open PRs, including the one changing the workflow, wait for checks their workflow version does not report.
+* **Workflow first:** the PR cannot merge because it no longer reports the old required names, unless an admin bypasses the protection.
+* **Either way:** open PRs keep reporting the names of their own workflow version until they are rebased, so each needs attention during the transition.
+
+Moving jobs into a shared reusable workflow renames them too, because the reported name includes the calling job.
+For example, migrating `time` to the shared Bazel workflow ([time#366](https://github.com/eclipse-score/time/pull/366))
+depends on adding collectors first.
+
+A collector keeps the required name stable.
+Its dependency list changes in the same PR as the jobs, is reviewed with them, and takes effect for each PR with its own workflow version.
+
+Collectors do not delay feedback.
+All jobs still run in parallel, report their own checks with logs, and remain visible in the PR's check list as they finish.
+Only the merge verdict waits for the slowest required job, as it would with individual required checks.

@@ -72,7 +72,8 @@ Trigger both workflows on `merge_group` as well, so each collector validates its
 Give the collectors distinct names and keep each name stable across that workflow's PR and queue runs.
 
 Make each collector depend on all validation jobs in its workflow and evaluate their results.
-Keep these dependency lists in the repository, so adding or renaming a job does not also require an organization-configuration change.
+Keep these dependency lists in the repository, so adding or renaming a job does not also require an organization-configuration change
+([why this matters](merge_queue_alternatives.md#why-collectors-are-recommended)).
 
 Configure each collector to:
 
