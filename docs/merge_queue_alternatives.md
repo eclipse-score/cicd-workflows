@@ -163,6 +163,11 @@ and the two cannot land together:
 * **Workflow first:** the PR cannot merge because it no longer reports the old required names, unless an admin bypasses the protection.
 * **Either way:** open PRs keep reporting the names of their own workflow version until they are rebased, so each needs attention during the transition.
 
+Fast `.eclipsefdn` reviews shorten this window but do not remove it.
+A temporary job that reports the old name and forwards the new job's result avoids the admin bypass.
+Each rename then takes three changes: add the forwarding job, switch the names in `.eclipsefdn`, and remove the forwarding job.
+Open PRs still need a rebase to report the new names.
+
 Moving jobs into a shared reusable workflow renames them too, because the reported name includes the calling job.
 For example, migrating `time` to the shared Bazel workflow ([time#366](https://github.com/eclipse-score/time/pull/366))
 depends on adding collectors first.
@@ -170,6 +175,11 @@ depends on adding collectors first.
 A collector keeps the required name stable.
 Its dependency list changes in the same PR as the jobs, is reviewed with them, and takes effect for each PR with its own workflow version.
 
-Collectors do not delay feedback.
+Collectors do not delay job results.
 All jobs still run in parallel, report their own checks with logs, and remain visible in the PR's check list as they finish.
 Only the merge verdict waits for the slowest required job, as it would with individual required checks.
+
+The trade-off is visibility: GitHub marks only the collector as required, not the jobs it aggregates.
+Authors cannot tell from the check list alone which failure blocks merging.
+Because a collector depends on all validation jobs in its workflow, any failure there blocks merging;
+the collector's log names the jobs that caused it.

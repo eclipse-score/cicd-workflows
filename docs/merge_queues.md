@@ -81,6 +81,7 @@ Configure each collector to:
 * Reject failures and cancellations, including cancellation of the workflow itself.
 * Accept skipped jobs only when they are intentionally optional for that event.
 * Require expensive checks to run successfully in the queue, even when they were optional on the PR.
+* Name the failed, cancelled or unexpectedly skipped jobs in its log, since GitHub marks only the collector as required.
 
 Keep the collector limited to status evaluation, with a short timeout and no checkout or build steps.
 `always()` allows it to run after cancellation; the result checks must still explicitly fail on cancellation.
