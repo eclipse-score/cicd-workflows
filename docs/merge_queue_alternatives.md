@@ -164,9 +164,10 @@ and the two cannot land together:
 * **Either way:** open PRs keep reporting the names of their own workflow version until they are rebased, so each needs attention during the transition.
 
 Fast `.eclipsefdn` reviews shorten this window but do not remove it.
-A temporary job that reports the old name and forwards the new job's result avoids the admin bypass.
-Each rename then takes three changes: add the forwarding job, switch the names in `.eclipsefdn`, and remove the forwarding job.
-Open PRs still need a rebase to report the new names.
+The simplest workaround is to remove the affected checks from `.eclipsefdn` while the workflow change lands, and to require the new names afterwards.
+Until then, these jobs do not block merging: a merge queue merges without waiting for them and can break the default branch.
+A temporary job that reports the old name and forwards the new job's result keeps them enforced, including in the queue, but has to be added and removed again.
+Either way, open PRs need a rebase to report the new names.
 
 Moving jobs into a shared reusable workflow renames them too, because the reported name includes the calling job.
 For example, migrating `time` to the shared Bazel workflow ([time#366](https://github.com/eclipse-score/time/pull/366))
