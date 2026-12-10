@@ -40,6 +40,13 @@ on:
         required: false
         default: ""
         type: string
+      pr-preview-max-age-days:
+        description: >-
+          Remove a `pr-<number>` preview of an open pull request when its last update on `gh-pages`
+          is older than this many days; `0` keeps previews of open pull requests regardless of age
+        required: false
+        default: 21
+        type: number
     secrets:
       github-app-private-key:
         description: GitHub App private key used with `github-app-client-id` to access private dependencies
@@ -92,6 +99,7 @@ jobs:
         working-directory: gh-pages-cleanup
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_PREVIEW_MAX_AGE_DAYS: ${{ inputs.pr-preview-max-age-days }}
         run: |
           set -euo pipefail
 
@@ -109,8 +117,23 @@ jobs:
             echo "[]" > versions_tmp.json
           fi
 
+          PR_PREVIEW_CUTOFF=$(( $(date +%s) - PR_PREVIEW_MAX_AGE_DAYS * 86400 ))
+
           for FOLDER in $CURRENT_FOLDERS; do
+            REMOVE=false
             if ! echo "$VALID_ENTRIES" | grep -Fxq "$FOLDER"; then
+              REMOVE=true
+            elif [[ "$FOLDER" == pr-* && "$PR_PREVIEW_MAX_AGE_DAYS" -gt 0 ]]; then
+              # Previews of open pull requests otherwise pile up until the site
+              # exceeds the GitHub Pages size limit. The next docs build of the
+              # pull request publishes its preview again.
+              LAST_UPDATE=$(git log -1 --format=%ct -- "$FOLDER")
+              if [[ -n "$LAST_UPDATE" && "$LAST_UPDATE" -lt "$PR_PREVIEW_CUTOFF" ]]; then
+                echo "$FOLDER was last updated more than $PR_PREVIEW_MAX_AGE_DAYS days ago"
+                REMOVE=true
+              fi
+            fi
+            if [[ "$REMOVE" == true ]]; then
               echo "Removing $FOLDER"
               rm -rf "$FOLDER"
               jq --arg ver "$FOLDER" 'map(select(.version != $ver))' versions_tmp.json > tmp.json && mv tmp.json versions_tmp.json

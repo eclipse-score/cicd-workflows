@@ -44,6 +44,13 @@ on:
         required: false
         default: false
         type: boolean
+      pr-preview-max-age-days:
+        description: >-
+          Remove a `pr-<number>` documentation preview of an open pull request when its last update
+          on `gh-pages` is older than this many days; `0` keeps previews of open pull requests
+        required: false
+        default: 21
+        type: number
     secrets:
       github-app-private-key:
         description: GitHub App private key used with `github-app-client-id` to access private dependencies
@@ -117,6 +124,7 @@ jobs:
     # configure inter-repo access too.
     with:
       github-app-client-id: ${{ inputs.github-app-client-id }}
+      pr-preview-max-age-days: ${{ inputs.pr-preview-max-age-days }}
     secrets:
       github-app-private-key: ${{ secrets.github-app-private-key }}
       token: ${{ secrets.token }}
