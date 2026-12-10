@@ -56,7 +56,42 @@
     },
     "eclipse-score/communication",
     "eclipse-score/config_management",
-    "eclipse-score/coverage_tool",
+    {
+      repository: "eclipse-score/coverage_tool",
+      // The end-to-end example project is the reference for consumers, so its
+      // own score_ dependencies must stay current too.
+      // This list is that preset list without **/tests/**. It replaces the list.
+      ignorePaths: [
+        "**/node_modules/**",
+        "**/bower_components/**",
+        "**/vendor/**",
+        "**/examples/**",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/__fixtures__/**",
+        "**/.mise/locks/**",
+        "**/.config/mise/locks/**",
+        // Unit test fixtures contain MODULE.bazel files that must not change.
+        "tests/unit/**",
+      ],
+      // The end-to-end example project is a separate Bazel root with its own lockfile.
+      // It consumes the checkout through local_path_override, so updates to the
+      // top-level MODULE.bazel also change its transitive dependencies.
+      // Renovate only refreshes the lockfile beside the MODULE.bazel it updates.
+      postUpgradeTasks: {
+        // Resolve dependencies from the consumer root to refresh its lockfile too.
+        // Bazelisk uses the .bazelversion file in this folder.
+        workingDirTemplate: "tests/end_to_end/example_project",
+        commands: ["bazelisk mod deps --lockfile_mode=update"],
+        // Ensure Bazelisk is available even when the consumer has no direct update.
+        installTools: { bazelisk: {} },
+        // Resolve once after all updates on a branch, including grouped updates.
+        executionMode: "branch",
+        // Include only the consumer lockfile from this additional command.
+        // Renovate still includes the normal manifest and lockfile updates.
+        fileFilters: ["tests/end_to_end/example_project/MODULE.bazel.lock"],
+      },
+    },
     "eclipse-score/devcontainer",
     "eclipse-score/diagnostics",
     "eclipse-score/docs-as-code",
