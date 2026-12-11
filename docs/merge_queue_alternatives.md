@@ -185,6 +185,13 @@ Fast `.eclipsefdn` reviews shorten this transition but do not remove it.
 | **Remove the requirement temporarily** | Remove the old names from `.eclipsefdn`, merge the workflow change, then require the new names. | Until then, these jobs do not block merging. A merge queue merges once the required checks pass ([how merge queues work](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue#how-merge-queues-work)), so it can merge a failing combination. |
 | **Forward the result** | In the workflow change, add a temporary job with the old name that fails unless the new job succeeds. Then switch the names in `.eclipsefdn` and remove the temporary job. | The checks stay enforced, also in queue runs, which use the [merge group's revision](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group). Each rename needs the temporary job and a cleanup PR. |
 
+The forwarding job reports the old name through its `name`, which may contain ` / `, as in `run-comp-tests / Test Execution`.
+Give it `if: always()` and let it fail unless the new job's result is `success`.
+Otherwise a failure of the new job skips it, and a skipped job satisfies a required check
+([job conditions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idif)).
+For a matrix job such as `build`, `needs` provides only the combined result,
+so each forwarded entry name, such as `build (x86_64-linux)`, passes only when all entries pass.
+
 With either workaround, open PRs still need to run their workflows again.
 
 #### What a collector changes
