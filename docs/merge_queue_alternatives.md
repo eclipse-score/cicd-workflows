@@ -155,32 +155,46 @@ Verify that the configured required checks cover the intended jobs and handle in
 
 ### Why collectors are recommended
 
-Required check names live in `.eclipsefdn`, while the jobs that report them live in the repository's workflows.
-With individual checks, every workflow change that adds, renames or splits a job also needs an `.eclipsefdn` change,
-and the two cannot land together:
+Branch protection matches required checks by name ([troubleshooting required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)).
+With individual checks, `.eclipsefdn` lists these names, while each repository's workflows define the jobs that report them.
+A collector moves that list into the repository, next to the jobs.
 
-* **`.eclipsefdn` first:** open PRs, including the one changing the workflow, wait for checks their workflow version does not report.
-* **Workflow first:** the PR cannot merge because it no longer reports the old required names, unless an admin bypasses the protection.
-* **Either way:** open PRs keep reporting the names of their own workflow version until they are rebased, so each needs attention during the transition.
+#### Renaming an individually required check
 
-Fast `.eclipsefdn` reviews shorten this window but do not remove it.
-The simplest workaround is to remove the affected checks from `.eclipsefdn` while the workflow change lands, and to require the new names afterwards.
-Until then, these jobs do not block merging: a merge queue merges without waiting for them and can break the default branch.
-A temporary job that reports the old name and forwards the new job's result keeps them enforced, including in the queue, but has to be added and removed again.
-Either way, open PRs need a rebase to report the new names.
+Moving a job into a reusable workflow renames its check to `<calling job> / <called job>`.
+In [time#366](https://github.com/eclipse-score/time/pull/366), which moves jobs to the shared Bazel workflow,
+the required checks `build (x86_64-linux)`, `run-comp-tests / Test Execution` and `code-coverage`
+become `build (x86_64-linux) / Bazel`, `run-comp-tests / Bazel` and `code-coverage / Bazel`.
 
-Moving jobs into a shared reusable workflow renames them too, because the reported name includes the calling job.
-For example, migrating `time` to the shared Bazel workflow ([time#366](https://github.com/eclipse-score/time/pull/366))
-depends on adding collectors first.
+The workflow change and the `.eclipsefdn` change are in different repositories, so they cannot merge together:
 
-A collector keeps the required name stable.
-Its dependency list changes in the same PR as the jobs, is reviewed with them, and takes effect for each PR with its own workflow version.
+| Merged first | Consequence |
+| --- | --- |
+| `.eclipsefdn` | No other PR reports the new names, so nothing else merges until the workflow change lands. |
+| Workflow | The workflow PR no longer reports the old names and can merge only by bypassing the protection. |
 
-Collectors do not delay job results.
-All jobs still run in parallel, report their own checks with logs, and remain visible in the PR's check list as they finish.
-Only the merge verdict waits for the slowest required job, as it would with individual required checks.
+After the switch, open PRs keep their results with the old names until their workflows run again.
+PR runs use the workflow version of the PR's merge commit and, by default, start only when a PR is opened, receives new commits or is reopened
+([`pull_request` event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
+Fast `.eclipsefdn` reviews shorten this transition but do not remove it.
 
-The trade-off is visibility: GitHub marks only the collector as required, not the jobs it aggregates.
-Authors cannot tell from the check list alone which failure blocks merging.
-Because a collector depends on all validation jobs in its workflow, any failure there blocks merging;
-the collector's log names the jobs that caused it.
+#### Workarounds with individual checks
+
+| Workaround | Steps | Trade-off |
+| --- | --- | --- |
+| **Remove the requirement temporarily** | Remove the old names from `.eclipsefdn`, merge the workflow change, then require the new names. | Until then, these jobs do not block merging. A merge queue merges once the required checks pass ([how merge queues work](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue#how-merge-queues-work)), so it can merge a failing combination. |
+| **Forward the result** | In the workflow change, add a temporary job with the old name that fails unless the new job succeeds. Then switch the names in `.eclipsefdn` and remove the temporary job. | The checks stay enforced, also in queue runs, which use the [merge group's revision](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group). Each rename needs the temporary job and a cleanup PR. |
+
+With either workaround, open PRs still need to run their workflows again.
+
+#### What a collector changes
+
+* **Renames:** The required name stays stable.
+  The collector's dependency list changes in the same PR as the jobs and is reviewed with them.
+  Each run evaluates the jobs of its own workflow version, so open PRs keep working without coordination.
+* **Feedback:** Jobs still [run in parallel](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobs)
+  and each reports its own check with logs as it finishes.
+  Only the merge verdict waits for the slowest job, as it would with individual required checks.
+* **Visibility:** The PR's check list marks only the collector as required, not the jobs it aggregates.
+  Because the collector depends on every validation job in its workflow, any failure there blocks merging.
+  Configured as in the [how-to](merge_queues.md#aggregate-results-in-collector-checks), its log names the failed jobs.
