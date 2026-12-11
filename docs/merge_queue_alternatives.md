@@ -152,3 +152,56 @@ Collector examples include `build/overall-result` in `devcontainer` and `ci/can_
 
 Either mechanism can be combined with any merge strategy or early-check policy.
 Verify that the configured required checks cover the intended jobs and handle intentional skips correctly.
+
+### Why collectors are recommended
+
+Branch protection matches required checks by name ([troubleshooting required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)).
+With individual checks, `.eclipsefdn` lists these names, while each repository's workflows define the jobs that report them.
+A collector moves that list into the repository, next to the jobs.
+
+#### Renaming an individually required check
+
+Moving a job into a reusable workflow renames its check to `<calling job> / <called job>`.
+In [time#366](https://github.com/eclipse-score/time/pull/366), which moves jobs to the shared Bazel workflow,
+the required checks `build (x86_64-linux)`, `run-comp-tests / Test Execution` and `code-coverage`
+become `build (x86_64-linux) / Bazel`, `run-comp-tests / Bazel` and `code-coverage / Bazel`.
+
+The workflow change and the `.eclipsefdn` change are in different repositories, so they cannot merge together:
+
+| Merged first | Consequence |
+| --- | --- |
+| `.eclipsefdn` | No other PR reports the new names, so nothing else merges until the workflow change lands. |
+| Workflow | The workflow PR no longer reports the old names and can merge only by bypassing the protection. |
+
+After the switch, open PRs keep their results with the old names until their workflows run again.
+PR runs use the workflow version of the PR's merge commit and, by default, start only when a PR is opened, receives new commits or is reopened
+([`pull_request` event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
+Fast `.eclipsefdn` reviews shorten this transition but do not remove it.
+
+#### Workarounds with individual checks
+
+| Workaround | Steps | Trade-off |
+| --- | --- | --- |
+| **Remove the requirement temporarily** | Remove the old names from `.eclipsefdn`, merge the workflow change, then require the new names. | Until then, these jobs do not block merging. A merge queue merges once the required checks pass ([how merge queues work](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue#how-merge-queues-work)), so it can merge a failing combination. |
+| **Forward the result** | In the workflow change, add a temporary job with the old name that fails unless the new job succeeds. Then switch the names in `.eclipsefdn` and remove the temporary job. | The checks stay enforced, also in queue runs, which use the [merge group's revision](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group). Each rename needs the temporary job and a cleanup PR. |
+
+The forwarding job reports the old name through its `name`, which may contain ` / `, as in `run-comp-tests / Test Execution`.
+Give it `if: always()` and let it fail unless the new job's result is `success`.
+Otherwise a failure of the new job skips it, and a skipped job satisfies a required check
+([job conditions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idif)).
+For a matrix job such as `build`, `needs` provides only the combined result,
+so each forwarded entry name, such as `build (x86_64-linux)`, passes only when all entries pass.
+
+With either workaround, open PRs still need to run their workflows again.
+
+#### What a collector changes
+
+* **Renames:** The required name stays stable.
+  The collector's dependency list changes in the same PR as the jobs and is reviewed with them.
+  Each run evaluates the jobs of its own workflow version, so open PRs keep working without coordination.
+* **Feedback:** Jobs still [run in parallel](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobs)
+  and each reports its own check with logs as it finishes.
+  Only the merge verdict waits for the slowest job, as it would with individual required checks.
+* **Visibility:** The PR's check list marks only the collector as required, not the jobs it aggregates.
+  Because the collector depends on every validation job in its workflow, any failure there blocks merging.
+  Configured as in the [how-to](merge_queues.md#aggregate-results-in-collector-checks), its log names the failed jobs.
