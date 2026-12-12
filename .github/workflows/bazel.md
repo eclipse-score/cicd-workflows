@@ -139,8 +139,10 @@ namespaces are left unchanged; the job fails if they stay blocked.
 Follow the [QNX PR guide](bazel-qnx.md#run-qnx-checks-on-pull-requests) for fork
 approval and a complete caller workflow. It also covers optional
 [label filtering](bazel-qnx.md#select-fork-prs-by-label-optional),
-[manual runs](bazel-qnx.md#start-qnx-checks-manually-optional) and
-[merge queues](bazel-qnx.md#use-a-merge-queue-optional).
+[manual runs](bazel-qnx.md#start-qnx-checks-manually-optional),
+[merge queues](bazel-qnx.md#use-a-merge-queue-optional),
+[one required result](bazel-qnx.md#report-one-qnx-result-recommended) and
+[coverage on QNX](bazel-qnx.md#measure-coverage-on-qnx).
 
 ## Find and reuse reports
 
