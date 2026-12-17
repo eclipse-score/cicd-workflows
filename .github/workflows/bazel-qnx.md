@@ -163,8 +163,13 @@ also with a matrix.
 Internal PRs test the PR's merge revision on `pull_request`. Dependabot and fork
 PRs test the exact head commit recorded in the `pull_request_target` event and
 report in the base context; rerunning an older run still tests that older commit.
-QNX fork checks require `pull_request_target`; using `pull_request` for them
-fails with an explanation. `pull_request_target` is supported only with
+QNX builds of fork and Dependabot PRs require `pull_request_target`. On
+`pull_request` they receive no credentials, so `bazel.yml` skips the build and
+reports a skipped `qnx / Bazel` check, which GitHub accepts as a satisfied
+required check. Without the routing condition above, such a skip can therefore
+hide a missing build; rely on it only if a merge queue requires the QNX check.
+Runs on `pull_request_target` restore Bazel caches but do not save them.
+`pull_request_target` is supported only with
 `setup-qnx-sdp: true`.
 
 Dependabot PRs run with QNX credentials and without approval, as with any

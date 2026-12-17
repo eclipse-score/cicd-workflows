@@ -138,18 +138,32 @@ jobs:
   bazel:
     # Build, test or collect coverage for the event's immutable revision, with
     # the requested toolchain setup, credentials, caching and report uploads.
-    # Fork PRs on pull_request and pull_request_target run only when the optional
-    # label matches; a missing label leaves the build visibly skipped. Internal
-    # PRs and all other events always run. Invalid requests bypass the label
-    # filter so validation can explain the error before checkout: PRs without a
-    # head repository, QNX on pull_request and pull_request_target without QNX.
+    #
+    # The condition lists the runs that start, in this order:
+    # 1. Events other than PRs, such as merge groups, always run.
+    # 2. Invalid requests run, so that validation can explain the error before
+    #    checkout: PRs without a head repository and pull_request_target without QNX.
+    # 3. Internal PRs run, except Dependabot PRs that need QNX on pull_request.
+    # 4. Fork PRs run if the optional label matches, except PRs that need QNX on
+    #    pull_request.
+    # GitHub withholds the QNX credentials from fork and Dependabot PRs on
+    # pull_request. The skipped job reports the same check name as a build, and
+    # GitHub accepts a skipped required check. Such a skip is safe only if the
+    # caller builds these PRs elsewhere: in a merge queue that requires the check,
+    # or on pull_request_target. This workflow cannot verify that.
+    # Dependabot PRs are recognized by their author, not by the actor of the run,
+    # so that a maintainer's push does not move a PR between events.
     if: >-
       (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') ||
-      inputs.fork-pr-label == '' ||
-      github.event.pull_request.head.repo.full_name == github.repository ||
       github.event.pull_request.head.repo.full_name == '' ||
-      (github.event_name == 'pull_request_target') != inputs.setup-qnx-sdp ||
-      contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)
+      (github.event_name == 'pull_request_target' && !inputs.setup-qnx-sdp) ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       (github.event_name == 'pull_request_target' || !inputs.setup-qnx-sdp ||
+        github.event.pull_request.user.login != 'dependabot[bot]')) ||
+      (github.event.pull_request.head.repo.full_name != github.repository &&
+       (github.event_name == 'pull_request_target' || !inputs.setup-qnx-sdp) &&
+       (inputs.fork-pr-label == '' ||
+        contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)))
     # QNX fork PRs on pull_request_target wait until a maintainer approves the
     # linked immutable head commit for access to credentials. Required reviewers
     # must be configured on this environment in the caller repository. All other
@@ -228,6 +242,8 @@ jobs:
           if event_name in ('pull_request', 'pull_request_target') and not pr_repository:
               raise SystemExit('Cannot run PR checks: the event does not identify '
                                'the repository containing the PR branch.')
+          # The job condition skips these PRs. Reject them here as well, so fork
+          # code never runs with credentials if that condition is ever wrong.
           if event_name == 'pull_request' and setup_qnx and pr_repository != caller_repository:
               raise SystemExit('QNX fork PRs require pull_request_target with environment approval; '
                                'pull_request is not supported.')
@@ -377,6 +393,10 @@ jobs:
       # Use the selected workspace's lockfile and Bazel version for cache setup.
       # QNX SDK archives and extracted SDK files must stay out of Actions caches.
       # The disk cache contains build outputs and test results and remains enabled.
+      # pull_request_target runs belong to the default branch, so caches they save
+      # are restored by its later runs and by merge groups. They build unmerged PR
+      # code and therefore only restore caches. The QNX settings already disable
+      # saving the other two caches, because these runs always set up QNX.
       - name: Setup Bazel with shared caching
         uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
@@ -386,6 +406,8 @@ jobs:
           repository-cache-save: ${{ inputs.setup-qnx-sdp && 'false' || 'auto' }}
           external-cache-restore: ${{ !inputs.setup-qnx-sdp }}
           external-cache-save: ${{ !inputs.setup-qnx-sdp }}
+          disk-cache-save: ${{ github.event_name != 'pull_request_target' }}
+          bazelisk-cache-save: ${{ github.event_name != 'pull_request_target' }}
 
       # The sandbox action needs Bazel on PATH to locate its install base.
       - name: Enable Bazel sandbox

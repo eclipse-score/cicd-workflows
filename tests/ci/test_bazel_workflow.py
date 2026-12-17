@@ -155,7 +155,9 @@ def test_qnx_and_qemu_setup_are_independent_and_preserve_cache_defaults():
         assert cache['with'][key] == "${{ inputs.setup-qnx-sdp && 'false' || 'auto' }}"
     for key in ('external-cache-restore', 'external-cache-save'):
         assert cache['with'][key] == '${{ !inputs.setup-qnx-sdp }}'
-    assert not any(key.startswith('disk-cache-') and key != 'disk-cache-key' for key in cache['with'])
+    # The disk cache stays enabled with QNX; only the event decides whether it is saved.
+    assert 'disk-cache-restore' not in cache['with']
+    assert 'setup-qnx-sdp' not in cache['with']['disk-cache-save']
 
 
 @pytest.mark.parametrize('failed', ['', 'tee', 'control', 'trigger'])
@@ -645,10 +647,11 @@ def test_documented_callers_route_each_pr_to_one_event(event, fork, author, acto
     ('pull_request_target', True, False, 'test-qnx', [], 'workflow-approval', False, 'failure'),
     ('pull_request_target', False, False, 'test-qnx', [], 'workflow-approval', False, 'failure'),
     ('pull_request_target', False, True, 'test-qnx', [], 'workflow-approval', False, 'success'),
-    # QNX fork PRs cannot use pull_request; other fork PRs honor the label filter.
-    ('pull_request', True, True, '', [], 'workflow-approval', False, 'failure'),
-    ('pull_request', True, True, 'test-qnx', [], 'workflow-approval', False, 'failure'),
-    ('pull_request', True, True, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'failure'),
+    # QNX fork PRs have no credentials on pull_request, so they skip the build
+    # whatever their labels; other fork PRs honor the label filter.
+    ('pull_request', True, True, '', [], 'workflow-approval', False, 'skipped'),
+    ('pull_request', True, True, 'test-qnx', [], 'workflow-approval', False, 'skipped'),
+    ('pull_request', True, True, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'skipped'),
     ('pull_request', True, False, 'test-qnx', [], 'workflow-approval', False, 'skipped'),
     ('pull_request', True, False, 'test-qnx', ['test-qnx'], 'workflow-approval', False, 'success'),
     ('pull_request', True, False, '', [], '', False, 'success'),
@@ -683,9 +686,7 @@ def test_event_label_approval_and_validation_paths(tmp_path, event, fork, qnx, l
     if outcome == 'failure':
         assert result.returncode != 0
         assert not (tmp_path / 'output').exists()
-        if event == 'pull_request':
-            assert 'QNX fork PRs require pull_request_target with environment approval' in result.stderr
-        elif not qnx:
+        if not qnx:
             assert 'pull_request_target requires setup-qnx-sdp.' in result.stderr
         else:
             assert 'Fork execution requires an approval environment.' in result.stderr
@@ -695,6 +696,34 @@ def test_event_label_approval_and_validation_paths(tmp_path, event, fork, qnx, l
     target = event == 'pull_request_target'
     assert outputs['checkout-sha'] == DEFAULTS['PR_HEAD_SHA' if target else 'EVENT_SHA']
     assert outputs['checkout-repository'] == (head if target else DEFAULTS['REPOSITORY'])
+
+
+@pytest.mark.parametrize('event, qnx, runs', [
+    ('pull_request', True, False),
+    ('pull_request', False, True),
+    ('pull_request_target', True, True),
+    # The queue tests Dependabot PRs whose QNX build was skipped before.
+    ('merge_group', True, True),
+])
+def test_dependabot_prs_skip_only_builds_without_credentials(event, qnx, runs):
+    """Dependabot branches are internal, but receive no Actions secrets on pull_request."""
+    context = dict(event=event, fork=False, qnx=qnx, author='dependabot[bot]')
+    # A maintainer who pushes to the branch does not change who opened the PR.
+    for actor in ('dependabot[bot]', 'maintainer'):
+        assert bool(evaluate(JOBS['bazel']['if'], actor=actor, **context)) == runs
+
+
+@pytest.mark.parametrize('event, saves', [
+    ('pull_request_target', False), ('pull_request', True), ('merge_group', True), ('push', True),
+])
+def test_unmerged_code_on_the_target_event_does_not_save_shared_caches(event, saves):
+    """Target runs count as default-branch runs, whose caches all later runs restore."""
+    cache = next(step for step in STEPS if step.get('name') == 'Setup Bazel with shared caching')
+    for key in ('disk-cache-save', 'bazelisk-cache-save'):
+        assert evaluate(cache['with'][key], event=event) == saves
+    # The remaining caches are never saved with QNX, which the target event requires.
+    assert evaluate(cache['with']['repository-cache-save'], event=event) == 'false'
+    assert evaluate(cache['with']['external-cache-save'], event=event) is False
 
 
 @pytest.mark.parametrize('revision', ['', 'main', 'refs/pull/42/head', 'abc123'])
