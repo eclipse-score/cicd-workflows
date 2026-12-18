@@ -43,7 +43,7 @@ Repositories with matching features are grouped; long groups are split into shor
 | `.github`, `bazel_cpp_toolchains`, `bazel_platforms`, `bazel_registry`, `bazel_registry_ui` | Disabled | No | Not assessed | None |
 | `cicd-actions`, `cicd-workflows`, `config_management`, `contributor_training`, `coverage_tool` | Disabled | No | Not assessed | None |
 | `dash-license-scan`, `dev_playground`, `docs-as-code`, `eclipse-score-website`, `eclipse-score-website-preview` | Disabled | No | Not assessed | None |
-| `inc_diagnostics`, `inc_security_crypto`, `infrastructure`, `mcp-servers`, `module_template` | Disabled | No | Not assessed | None |
+| `crypto`, `inc_diagnostics`, `infrastructure`, `mcp-servers`, `module_template` | Disabled | No | Not assessed | None |
 | `openssl`, `os_autosd`, `os_images`, `process_description`, `qnx_sdp` | Disabled | No | Not assessed | None |
 | `qnx_sdp_pkg`, `rules_imagefs`, `sbom-tool`, `score`, `score-crates` | Disabled | No | Not assessed | None |
 | `score_cpp_policies`, `score_rust_policies`, `testing_tools`, `tools` | Disabled | No | Not assessed | None |
