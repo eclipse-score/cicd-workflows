@@ -1,8 +1,8 @@
 # Run QNX checks with Bazel
 
-Use the shared `bazel.yml` workflow to build or test with QNX. This guide covers
-SDK and VM setup, PR approval, optional label filtering, manual runs and merge
-queues. For general Bazel usage and the full input, secret and output reference,
+Use the shared `bazel.yml` workflow to build, test or measure coverage with QNX.
+This guide covers SDK and VM setup, PR approval, optional label filtering,
+manual runs, merge queues and coverage. For general Bazel usage and the full input, secret and output reference,
 see the [Bazel workflow guide](bazel.md).
 
 ## Set up QNX and virtual machines
@@ -126,9 +126,11 @@ permissions:
 
 # A new PR revision cancels pending approval or execution of the previous one.
 # Each PR event has its own group so the skipped event cannot cancel the other.
+# Other runs never cancel a running one; a newer run on the same branch
+# replaces a pending one, so cache warm-ups build on each other.
 concurrency:
   group: qnx-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
 
 jobs:
   qnx:
@@ -151,6 +153,8 @@ jobs:
       qnx-license: ${{ secrets.SCORE_QNX_LICENSE }}
       qnx-user: ${{ secrets.SCORE_QNX_USER }}
       qnx-password: ${{ secrets.SCORE_QNX_PASSWORD }}
+      # Only for SDP release downloads from eclipse-score/qnx_sdp_pkg.
+      github-token: ${{ secrets.SCORE_BOT_QNX_PKG_PAT }}
 ```
 
 For a fork PR, open the pending `Bazel` job and review the linked commit,
@@ -178,6 +182,12 @@ GitHub reads `pull_request_target` workflows from the default branch, but
 runs internal PRs on `pull_request_target`, add the new caller to every active
 release branch before switching the default branch. Otherwise internal PRs
 targeting a release branch with the old caller get no QNX check.
+
+To also check pushes, or to call the workflow from a release or cache warm-up
+workflow, add `push` or `workflow_call` to the triggers. The condition runs them
+like manual dispatches; a newer run on the same branch replaces a pending one.
+Calling workflows pass the QNX secrets with `secrets: inherit`. Add every
+trigger to the event policy as well.
 
 ### Start QNX checks manually (optional)
 
@@ -217,7 +227,7 @@ concurrency:
   group: >-
     qnx-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}${{
     github.event.label && github.event.label.name != 'test-qnx' && format('-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
 
 jobs:
   qnx:
@@ -286,10 +296,96 @@ Every merge group runs, regardless of PR labels, without additional fork approva
 
 In the repository's Otterdog `rulesets`, enable the queue with
 `required_merge_queue` and configure `required_status_checks` to require the
-QNX `Bazel` check emitted by the caller for merge groups. See the
+collector from [Report one QNX result](#report-one-qnx-result-recommended), or
+each QNX `Bazel` check emitted by the caller for merge groups. See the
 [Otterdog ruleset fields](https://otterdog.readthedocs.io/en/latest/reference/organization/repository/ruleset/)
 for these settings. A failed check blocks the queued change. Use the merge-group
 check for queue validation; PR checks do not test the queue's combined revision.
+
+### Report one QNX result (recommended)
+
+Each QNX job and matrix entry reports its own `Bazel` check. Renaming one
+changes the required check names in Otterdog, which cannot change in the same PR
+as the workflow. Add a collector job that reports one stable result, and require
+it instead; see
+[Aggregate results in collector checks](../../docs/merge_queues.md#aggregate-results-in-collector-checks).
+
+```yaml
+jobs:
+  # Keep the qnx job from the example above.
+  qnx-mergeable:
+    name: QNX mergeable
+    needs: [qnx]
+    # Repeats the qnx condition, so the collector is skipped together with it.
+    # always() lets it report failures and cancellations.
+    if: >-
+      always() && (
+      !github.event.pull_request ||
+      (github.event_name == 'pull_request_target') ==
+      (github.event.pull_request.head.repo.full_name != github.repository ||
+       github.event.pull_request.user.login == 'dependabot[bot]'))
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        env:
+          # These jobs must succeed.
+          REQUIRED: >-
+            qnx=${{ needs.qnx.result }}
+        run: |
+          set -euo pipefail
+          status=0
+          for job in ${REQUIRED}; do
+            if [[ "${job#*=}" != "success" ]]; then
+              echo "::error::${job%%=*} must succeed, but its result is ${job#*=}."
+              status=1
+            fi
+          done
+          exit "${status}"
+```
+
+List every QNX job of the workflow in `needs` and `REQUIRED`. A matrix job
+succeeds only when all its entries succeed.
+
+Like the `qnx` job, the collector is skipped in the PR event that does not
+apply, so every PR also shows a skipped `QNX mergeable` check. Until a fork PR's
+run is approved and finished, only the skipped check exists, and GitHub accepts
+it as satisfied. Require the collector together with a merge queue, whose merge
+groups always run QNX.
+
+This collector does not fit the [label filter](#select-fork-prs-by-label-optional):
+there, the collector would also run for other labels and for unselected fork PRs.
+With the label filter, require the QNX `Bazel` checks directly, or follow the
+label guidance in
+[Aggregate results in collector checks](../../docs/merge_queues.md#aggregate-results-in-collector-checks).
+
+## Measure coverage on QNX
+
+To measure coverage of tests that run in a QNX VM, add a job with
+`test-command: coverage` to the caller. Give it the same condition, secrets and,
+if used, `fork-pr-label` as the `qnx` job:
+
+```yaml
+  qnx-coverage:
+    # Keep the condition, secrets and any fork-pr-label from the qnx job.
+    uses: eclipse-score/cicd-workflows/.github/workflows/bazel.yml@<SHA> # bazel/vX.Y.Z
+    with:
+      setup-qnx-sdp: true
+      setup-qemu: true
+      test-command: coverage
+      test-targets: //score/...
+      bazel-configs: qnx_cov
+      cache-key: qnx-coverage
+      coverage-justifications: quality/coverage/coverage_justifications.yaml
+      coverage-threshold: 0
+```
+
+With `setup-qnx-sdp: true`, the report applies the QNX justifications. See
+[Collect coverage](bazel.md#collect-coverage) for the configuration, the
+threshold and the report artifact. A report-only coverage job can stay out of
+the collector; a job in its own caller workflow needs the same triggers,
+concurrency and event policy as the `qnx` caller.
 
 ## Replace an existing `qnx-build.yml` call
 
@@ -329,5 +425,14 @@ when tests were selected; the new workflow requires `setup-qemu: true` for VM
 setup. QNX fork PRs require `pull_request_target` and execute the immutable head
 commit from the event. Merge groups execute their merge-group commit.
 
-Update required-check names and any existing collector dependencies after
-replacing the call. In a merge queue, require the actual QNX build to succeed.
+Update any existing collector dependencies in the same change. If Otterdog
+requires the old check names, keep them passing with a temporary forwarding job
+that reports each old name and fails unless the new QNX job succeeds; see
+[Workarounds with individual checks](../../docs/merge_queue_alternatives.md#workarounds-with-individual-checks).
+After the change is merged, switch the required names in Otterdog and remove the
+forwarding job. In a merge queue, require the actual QNX build to succeed.
+
+Migrate hand-written QNX workflows that set up the SDK themselves the same way:
+replace their setup, build, test and report steps with `bazel.yml` calls, and
+remove separate approval jobs. `bazel.yml` selects the `workflow-approval`
+environment itself for fork PRs.

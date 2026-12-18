@@ -630,6 +630,16 @@ def test_documented_callers_route_each_pr_to_one_event(event, fork, author, acto
     assert evaluate(fork_label, **context) == (runs and label_change_relevant)
 
 
+def test_documented_collector_runs_with_the_qnx_job():
+    """The collector repeats the caller's routing, so it reports only where QNX runs."""
+    plain = documented_qnx_conditions()[0]
+    collector, = [example['jobs']['qnx-mergeable'] for example in documented_qnx_examples()
+                  if 'qnx-mergeable' in example.get('jobs', {})]
+    # always() lets the collector report failures and cancellations of the qnx job.
+    assert ' '.join(collector['if'].split()) == ' '.join(f'always() && ( {plain})'.split())
+    assert collector['needs'] == ['qnx']
+
+
 @pytest.mark.parametrize('event, fork, qnx, label, labels, environment, gated, outcome', [
     # QNX fork PRs on the target event wait for approval when selected by label.
     ('pull_request_target', True, True, 'test-qnx', [], 'workflow-approval', False, 'skipped'),
