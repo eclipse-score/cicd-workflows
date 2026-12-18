@@ -46,6 +46,12 @@ The reusable workflow takes two optional boolean inputs, both default `false`:
 - `skip-stale-prs`: disables stale pull request handling
 - `skip-docs-link-check`: disables the documentation dead link check
 
+The optional number input `pr-preview-max-age-days` (default `21`) removes the
+`pr-<number>` documentation preview of an open pull request when its folder on
+`gh-pages` was last updated more than that many days ago. The next documentation
+build of the pull request publishes the preview again. Set it to `0` to keep
+previews of open pull requests regardless of age.
+
 For example, to keep documentation cleanup and cache pruning but skip stale
 pull request handling:
 
@@ -62,7 +68,9 @@ By default it applies a fixed maintenance policy:
 - Marks pull requests as stale after `30` days of inactivity using the `stale` label
 - Closes stale pull requests after `10` more days, adding the `autoclosed` label when closing
 - Exempts pull requests labeled `keep-open`, `do-not-close`, `pinned`, or `feature_request`
-- Runs documentation cleanup on the `gh-pages` branch when GitHub Pages is enabled
+- Runs documentation cleanup on the `gh-pages` branch when GitHub Pages is enabled: removes
+  folders that match no branch, tag or open pull request, and `pr-<number>` previews not
+  updated for `pr-preview-max-age-days` days
 - Checks the documentation for dead links when GitHub Pages is enabled, using the
   [docs-as-code link check](https://github.com/eclipse-score/docs-as-code/tree/main/.github/actions/link-check).
   It runs `bazel run //:docs_link_check` and creates or updates an issue named
