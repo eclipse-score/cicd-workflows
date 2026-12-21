@@ -127,7 +127,24 @@
     "eclipse-score/process_description",
     "eclipse-score/qnx_sdp",
     "eclipse-score/qnx_sdp_pkg",
-    "eclipse-score/qnx_unit_tests",
+    {
+      repository: "eclipse-score/qnx_unit_tests",
+      // examples/MODULE.bazel has no tracked lockfile, but its own score_*
+      // dependencies must stay current too.
+      // This list is the config:recommended preset list without **/examples/**.
+      // It replaces the preset list.
+      ignorePaths: [
+        "**/node_modules/**",
+        "**/bower_components/**",
+        "**/vendor/**",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/__fixtures__/**",
+        "**/.mise/locks/**",
+        "**/.config/mise/locks/**",
+      ],
+    },
     "eclipse-score/persistency",
     "eclipse-score/reference_integration",
     "eclipse-score/rules_imagefs",
