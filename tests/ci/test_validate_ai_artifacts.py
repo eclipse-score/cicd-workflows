@@ -153,6 +153,26 @@ def test_valid_mcp_manifest_passes(tmp_path: Path) -> None:
     assert validator.check_mcp_manifest(manifest) == []
 
 
+def test_wrapper_manifest_without_tools_passes(tmp_path: Path) -> None:
+    manifest = tmp_path / "mcp.yml"
+    manifest.write_text(
+        "name: wrapper\n"
+        "version: 0.1.0\n"
+        "external_dependency:\n"
+        "  tool: graphify\n",
+        encoding="utf-8",
+    )
+    assert validator.check_mcp_manifest(manifest) == []
+
+
+def test_manifest_without_tools_or_wrapper_fails(tmp_path: Path) -> None:
+    manifest = tmp_path / "mcp.yml"
+    manifest.write_text("name: demo\nversion: 0.1.0\n", encoding="utf-8")
+    assert validator.check_mcp_manifest(manifest) == [
+        "'tools' must be a non-empty list"
+    ]
+
+
 def test_invalid_mcp_manifest_reports_each_problem(tmp_path: Path) -> None:
     manifest = tmp_path / "mcp.yml"
     manifest.write_text(

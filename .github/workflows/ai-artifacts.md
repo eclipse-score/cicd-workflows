@@ -47,7 +47,7 @@ comment so Renovate can update both together.
 | Rule | Detail |
 | ---- | ------ |
 | `name`, `version` | Required |
-| `tools` | Non-empty list; each tool has a unique `name`, a `description`, and an `inputSchema` with `type: object` |
+| `tools` | Non-empty list; each tool has a unique `name`, a `description`, and an `inputSchema` with `type: object`. A wrapper that declares `external_dependency` may omit `tools` |
 
 ### Not scanned
 

@@ -168,6 +168,9 @@ def check_mcp_manifest(manifest: Path) -> list[str]:
 
     tools = data.get("tools")
     if not isinstance(tools, list) or not tools:
+        # A wrapper whose tools come from an external_dependency may declare none.
+        if "external_dependency" in data and tools in (None, []):
+            return errors
         return [*errors, "'tools' must be a non-empty list"]
 
     seen: set[str] = set()
