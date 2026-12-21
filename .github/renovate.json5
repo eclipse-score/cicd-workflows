@@ -136,6 +136,7 @@
     "eclipse-score/score",
     "eclipse-score/score-crates",
     "eclipse-score/score_cpp_policies",
+    "eclipse-score/system_monitoring",
     "eclipse-score/testing_tools",
     "eclipse-score/toolchains_gcc",
     "eclipse-score/toolchains_rust",
