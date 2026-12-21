@@ -1,0 +1,64 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+
+name: AI Artifacts
+
+on:
+  workflow_call:
+    inputs:
+      root:
+        description: "Directory to scan for SKILL.md and mcp.yml artifacts, relative to the repository root"
+        required: false
+        default: "."
+        type: string
+      runner-labels:
+        description: >-
+          Runner label(s) for this workflow's jobs, overriding the repository/organization runner
+          variables. Must be a JSON-encoded string: a single label as a JSON string (e.g.
+          '"self-hosted"') or a JSON array of labels (e.g. '["self-hosted", "linux", "x64"]').
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  validate:
+    name: Validate AI artifacts
+    runs-on: ${{ inputs.runner-labels && fromJSON(inputs.runner-labels) || vars.runner_labels_ghub24_standard_x64 && fromJSON(vars.runner_labels_ghub24_standard_x64) || vars.REPO_RUNNER_LABELS && fromJSON(vars.REPO_RUNNER_LABELS) || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The validator ships with this workflow, so check out the same revision of
+      # cicd-workflows that is running. It stays inside the workspace under a
+      # directory the validator skips, so its files are never scanned as caller content.
+      - name: Check out validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eclipse-score/cicd-workflows
+          ref: ${{ github.workflow_sha }}
+          path: .cicd-workflows
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+
+      - name: Validate skills and MCP manifests
+        env:
+          ARTIFACT_ROOT: ${{ inputs.root }}
+        run: |
+          uv run --no-project --with "PyYAML>=6.0.3,<7" \
+            python .cicd-workflows/.github/scripts/validate_ai_artifacts.py "$ARTIFACT_ROOT"

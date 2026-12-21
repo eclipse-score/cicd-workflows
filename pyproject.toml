@@ -21,7 +21,7 @@ default = true
 # Keep the helpers beside their regression tests while making their imports
 # work identically under pytest locally and in the shared on-pr workflow.
 testpaths = ["tests/ci"]
-pythonpath = ["tests/ci"]
+pythonpath = ["tests/ci", ".github/scripts"]
 
 [tool.ruff.lint]
 # Check undefined names and unused imports without imposing a formatting rewrite
