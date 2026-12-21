@@ -530,7 +530,8 @@ PR_PAYLOAD_EVENTS = (*PR_EVENTS, 'pull_request_review')
 
 def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
              label='', labels=(), environment='workflow-approval', head_repository=None,
-             actor='contributor', author=None, changed_label='', **extra_values):
+             actor='contributor', author=None, changed_label='', action='', state='open',
+             **extra_values):
     """Evaluate a workflow expression using explicit event and input values."""
     if head_repository is None:
         head_repository = 'contributor/module' if fork else DEFAULTS['REPOSITORY']
@@ -541,6 +542,9 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     values = {
         'contains(github.event.pull_request.labels.*.name, inputs.fork-pr-label)':
             label.casefold() in labelled,
+        "contains(github.event.pull_request.labels.*.name, 'test-qnx')": 'test-qnx' in labelled,
+        'github.event.pull_request.state': state,
+        'github.event.action': action,
         # Only labeled and unlabeled events carry the changed label.
         'github.event.label.name': changed_label,
         'github.event.label': changed_label,
@@ -569,17 +573,17 @@ def evaluate(expression, *, event='pull_request_target', fork=True, qnx=True,
     return eval('(' + expression + ')', {'__builtins__': {}}, {})
 
 
-def documented_qnx_examples():
-    """Return the YAML examples from the QNX guide."""
-    guide = (WORKFLOW.parent / 'bazel-qnx.md').read_text()
-    examples = [yaml.safe_load(block) for block in re.findall(r'```yaml\n(.*?)```', guide, re.DOTALL)]
+def documented_examples(path):
+    """Return YAML examples from a workflow guide."""
+    examples = [yaml.safe_load(block) for block in re.findall(r'```yaml\n(.*?)```', path.read_text(), re.DOTALL)]
     return [example for example in examples if isinstance(example, dict)]
 
 
-def documented_qnx_conditions():
-    """Return the caller conditions from the QNX guide's YAML examples."""
-    return [example['jobs']['qnx']['if'] for example in documented_qnx_examples()
-            if 'if' in example.get('jobs', {}).get('qnx', {})]
+def documented_qnx_caller(name):
+    """Return the named caller from the QNX guide."""
+    caller, = [example for example in documented_examples(WORKFLOW.parent / 'bazel-qnx-pr.md')
+               if example.get('name') == name]
+    return caller
 
 
 @pytest.mark.parametrize('changed_label, separate', [
@@ -590,12 +594,8 @@ def documented_qnx_conditions():
 ])
 def test_documented_label_caller_keeps_other_label_runs_out_of_the_group(changed_label, separate):
     """Runs for other labels must not cancel the build of the selecting label."""
-    plain, labelled = [example['concurrency']['group'] for example in documented_qnx_examples()
-                       if 'concurrency' in example]
-    # Each PR event has its own group, so the run that skips the job cannot cancel the other.
-    assert '${{ github.event_name }}' in plain
-    assert labelled.startswith(plain + '${{')
-    suffix = labelled.removeprefix(plain)
+    group = documented_qnx_caller('QNX checks on request')['concurrency']['group']
+    suffix = group.split('${{ github.event.pull_request.number }}', maxsplit=1)[1]
     # The evaluator only models format() as non-empty; check the run-specific text.
     assert "format('-{0}', github.run_id)" in suffix
     assert bool(evaluate(suffix, event='pull_request', changed_label=changed_label)) == separate
@@ -616,20 +616,71 @@ def test_documented_label_caller_keeps_other_label_runs_out_of_the_group(changed
     ('push', False, 'maintainer', 'maintainer', True),
     ('workflow_dispatch', False, 'maintainer', 'maintainer', True),
 ])
-@pytest.mark.parametrize('changed_label', ['', 'test-qnx', 'Test-QNX', 'documentation'])
-def test_documented_callers_route_each_pr_to_one_event(event, fork, author, actor, runs, changed_label):
-    """The guide's examples run each PR once, on the event that provides QNX credentials."""
-    plain, fork_label = documented_qnx_conditions()
-    if event not in PR_EVENTS:
-        changed_label = ''
-    context = dict(event=event, fork=fork, author=author, actor=actor, changed_label=changed_label)
-    # The plain caller does not subscribe to label changes.
-    if not changed_label:
-        assert evaluate(plain, **context) == runs
-    # The label variant skips runs for other labels in the calling job, so they never
-    # add a skipped Bazel check that would hide an earlier result.
-    label_change_relevant = changed_label.casefold() in ('', 'test-qnx')
-    assert evaluate(fork_label, **context) == (runs and label_change_relevant)
+def test_documented_caller_without_queue_routes_each_pr_to_one_event(event, fork, author, actor, runs):
+    """Without a queue, select the event that provides credentials."""
+    caller = documented_qnx_caller('QNX checks')
+    condition = caller['jobs']['qnx']['if']
+    assert evaluate(condition, event=event, fork=fork, author=author, actor=actor) == runs
+
+
+@pytest.mark.parametrize('action, changed_label, labels, state, fork, author, runs', [
+    ('labeled', 'test-qnx', ['test-qnx'], 'open', True, 'contributor', True),
+    ('labeled', 'docs', ['test-qnx', 'docs'], 'open', True, 'contributor', False),
+    ('unlabeled', 'test-qnx', [], 'open', True, 'contributor', False),
+    ('synchronize', '', ['test-qnx'], 'open', True, 'contributor', True),
+    ('synchronize', '', [], 'open', True, 'contributor', False),
+    ('reopened', '', ['test-qnx'], 'open', True, 'contributor', True),
+    ('closed', '', ['test-qnx'], 'closed', True, 'contributor', False),
+    ('synchronize', '', ['test-qnx'], 'open', False, 'maintainer', False),
+    ('synchronize', '', ['test-qnx'], 'open', True, 'dependabot[bot]', False),
+])
+def test_documented_early_caller_selects_open_labelled_fork_prs(
+        action, changed_label, labels, state, fork, author, runs):
+    """Only selected fork events start an approval request."""
+    caller = documented_qnx_caller('QNX checks on request')
+    condition = caller['jobs']['qnx']['if']
+    assert evaluate(condition, action=action, changed_label=changed_label,
+                    labels=labels, state=state, fork=fork, author=author) == runs
+
+
+@pytest.mark.parametrize('event, fork, author, results, cancelled, failed_job', [
+    ('pull_request', True, 'contributor', ['skipped', 'success'], False, None),
+    ('pull_request', False, 'dependabot[bot]', ['skipped', 'success'], False, None),
+    ('pull_request', True, 'contributor', ['skipped', 'skipped'], False, 'build'),
+    ('pull_request', False, 'maintainer', ['skipped', 'success'], False, 'qnx'),
+    ('pull_request', True, 'contributor', ['skipped', 'failure'], False, 'build'),
+    ('merge_group', False, 'maintainer', ['success', 'success'], False, None),
+    ('merge_group', False, 'maintainer', ['success', 'skipped'], False, 'build'),
+    ('merge_group', False, 'maintainer', ['cancelled', 'success'], False, 'qnx'),
+    ('merge_group', False, 'maintainer', ['success', 'success'], True, 'Workflow cancelled'),
+])
+def test_documented_queue_collector_enforces_required_results(
+        event, fork, author, results, cancelled, failed_job):
+    """Run the shared collector with the QNX skip setting and an ordinary build job."""
+    guide = WORKFLOW.parents[2] / 'docs/ci/merge-queue.md'
+    collector, = [example['mergeable'] for example in documented_examples(guide)
+                  if 'mergeable' in example]
+    qnx_guide = WORKFLOW.parent / 'bazel-qnx-pr.md'
+    skip_rule, = [example['ALLOW_SKIPPED_JOBS'] for example in documented_examples(qnx_guide)
+                  if 'ALLOW_SKIPPED_JOBS' in example]
+    step, = collector['steps']
+    allowed_jobs = evaluate(skip_rule, event=event, fork=fork, author=author)
+    jobs = {name: {'result': result}
+            for name, result in zip(('qnx', 'build'), results, strict=True)}
+
+    completed = subprocess.run(
+        [sys.executable, '-c', step['run']],
+        env={**os.environ, 'REQUIRED_JOBS': json.dumps(jobs),
+             'RUN_CANCELLED': str(cancelled).lower(),
+             'EVENT_NAME': event, 'ALLOW_SKIPPED_JOBS': allowed_jobs},
+        capture_output=True, text=True, check=False,
+    )
+
+    if failed_job is None:
+        assert completed.returncode == 0
+    else:
+        assert completed.returncode == 1
+        assert f'::error::{failed_job}' in completed.stdout
 
 
 @pytest.mark.parametrize('event, fork, qnx, label, labels, environment, gated, outcome', [

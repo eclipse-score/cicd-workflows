@@ -6,8 +6,12 @@ These workflows integrate with **Bazel** and provide a consistent way to run **d
 
 ## Repository setup guidance
 
-See the [merge queue guidance for maintainers](docs/merge_queues.md) for a recommended setup,
-alternative configurations, and an overview of current SCORE repository setups.
+| Goal | Guide |
+| --- | --- |
+| Decide whether to use a merge queue and which checks to require | [PR and merge validation choices](docs/ci/validation-policy.md) |
+| Enable a merge queue and set up its required checks | [Merge queue setup](docs/ci/merge-queue.md) |
+| Build, test or collect coverage with QNX | [QNX with the shared Bazel workflow](.github/workflows/bazel-qnx.md) |
+| Review the November 2026 SCORE repository snapshot | [Historical configurations](docs/ci/repository-validation-snapshot.md) |
 
 ## Available Workflows
 
@@ -24,7 +28,7 @@ alternative configurations, and an overview of current SCORE repository setups.
 | **Rust Coverage**                              | Computes Rust code coverage and uploads HTML reports                                                                        |
 | **C++ Coverage**                               | Computes C++ code coverage using LCOV and uploads HTML reports                                                              |
 | **Required Approvals**                         | Enforces stricter CODEOWNERS rules for multi-team approvals                                                                 |
-| **QNX Build (Gated)**                          | Builds QNX Bazel targets with environment-gated secrets for forks                                                           |
+| **[QNX Build (Gated, legacy)](.github/workflows/qnx-build.yml)**                          | Builds QNX Bazel targets with environment-gated secrets for forks                                                           |
 | **CodeQL Scan**                                | Performs security and quality analysis using GitHub CodeQL                                                                  |
 
 ---
@@ -261,54 +265,7 @@ jobs:
 ---
 
 
-### **7. QNX Build (Gated) Workflow**
-
-Use this workflow when you need QNX secrets for forked PRs and want a manual approval gate via an environment.
-
-**Usage Example**
-
-```yaml
-name: Scrample QNX (gated)
-
-on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
-
-jobs:
-  qnx-build:
-    uses: eclipse-score/cicd-workflows/.github/workflows/qnx-build.yml@<SHA>
-    permissions:
-      contents: read
-      pull-requests: read
-    with:
-      bazel-target: "//..." # optional, default shown
-      bazel-config: "x86_64-qnx"     # optional, default shown
-      credential-helper: ".github/tools/qnx_credential_helper.py" # optional, default shown
-      environment-name: "workflow-approval" # optional, default shown
-      extra-bazel-flags: "--lockfile_mode=error" # optional, pass explicitly when needed
-      test-log-artifact-name: "qnx-testlogs" # optional, default shown
-    secrets:
-      score-qnx-license: ${{ secrets.SCORE_QNX_LICENSE }}
-      score-qnx-user: ${{ secrets.SCORE_QNX_USER }}
-      score-qnx-password: ${{ secrets.SCORE_QNX_PASSWORD }}
-      qnx-sdp-github-token: ${{ secrets.SCORE_BOT_QNX_PKG_PAT }} # optional, for QNX SDP tarball release downloads
-```
-
-**Notes**
-- Runs on `pull_request_target` so maintainers can approve the `workflow-approval` environment before secrets are used.
-- Installs the QNX license, builds with the configured Bazel target/config, and cleans up the license directory.
-- Additional Bazel flags are caller-controlled via `extra-bazel-flags`; the workflow does not enable `--lockfile_mode=error` by default.
-- The QNX build toolchain uses `qnx-sdp-github-token` to download the QNX SDP tarball stored as a release asset
-  in [eclipse-score/qnx_sdp_pkg](https://github.com/eclipse-score/qnx_sdp_pkg). The token must have read access to that private repository.
-  It is exposed as `GH_TOKEN` during dependency fetching, building, and testing; existing callers downloading the SDP from qnx.com can omit it.
-  Without it, `GH_TOKEN` holds the private-dependency token (`github-app-private-key` or `token`) if one is configured.
-- When `bazel-test-target` is supplied, test logs are uploaded from `<working-directory>/bazel-testlogs/**` using `test-log-artifact-name`, which defaults to `qnx-testlogs`.
-- Matrix callers must supply a unique `test-log-artifact-name` for each job to avoid artifact-name conflicts.
-- Include `github.run_attempt` in the artifact name when rerunning jobs must not conflict with artifacts from earlier attempts.
-
----
-
-### **8. CodeQL Security Scan Workflow**
+### **7. CodeQL Security Scan Workflow**
 
 This workflow performs security and quality analysis using GitHub's CodeQL with MISRA C++ coding standards.
 

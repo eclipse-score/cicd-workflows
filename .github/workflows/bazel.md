@@ -115,8 +115,8 @@ An existing `~/.netrc` is preserved. Netrc and GitHub credentials can be combine
 ## Set up QNX and virtual machines
 
 For QNX builds and tests, enable `setup-qnx-sdp` and supply the three QNX secrets.
-Follow the [QNX guide](bazel-qnx.md) for SDK and license setup, VM tests and
-replacing an existing `qnx-build.yml` call.
+The [QNX how-to](bazel-qnx.md) covers SDK setup, PR and merge-queue callers,
+and QNX coverage.
 
 For VM tests, enable `setup-qemu`. This installs `qemu-system` and `qemu-utils`,
 including `qemu-img`, and enables KVM access. The runner needs KVM, sudo and udev;
@@ -134,13 +134,20 @@ for all processes on the runner. Like the other host setup, such as the KVM
 access rule, it is not reverted after the job. Runners that already allow user
 namespaces are left unchanged; the job fails if they stay blocked.
 
-## Run QNX checks on pull requests
+## Select fork PRs by label
 
-Follow the [QNX PR guide](bazel-qnx.md#run-qnx-checks-on-pull-requests) for fork
-approval and a complete caller workflow. It also covers optional
-[label filtering](bazel-qnx.md#select-fork-prs-by-label-optional),
-[manual runs](bazel-qnx.md#start-qnx-checks-manually-optional) and
-[merge queues](bazel-qnx.md#use-a-merge-queue-optional).
+Set `fork-pr-label` to a label name to filter fork PRs, using case-insensitive
+matching. This input has no effect on internal PRs or non-PR events. The
+workflow's normal restrictions on QNX PRs and secrets still apply.
+
+If the caller subscribes to `labeled` and `unlabeled` events, filter changes
+to other labels at the calling job and put those events in a separate
+concurrency group. That keeps an unrelated event from cancelling a check or
+publishing a newer skipped result with the same name. To cancel pending work
+when the selecting label is removed, route removal through the original
+group and skip the calling job. See the
+[QNX early fork example](bazel-qnx-pr.md#request-early-qnx-checks-for-fork-prs-optional)
+for caller-side event handling.
 
 ## Find and reuse reports
 
@@ -191,7 +198,7 @@ omitted. Supply at least one of `build-targets` and `test-targets`.
 | `build-args` | string | Empty | Extra command options for the build phase. |
 | `test-args` | string | Empty | Extra command options for the test or coverage phase. |
 | `working-directory` | string | `.` | Bazel workspace relative to the checkout. Must be an existing directory inside it. |
-| `fork-pr-label` | string | Empty | Label required for fork PR execution. Empty disables label filtering. Internal PRs, merge groups and other events always execute. Callers triggered by label changes must skip runs for other labels in the calling job and keep them out of its concurrency group; see [label filtering](bazel-qnx.md#select-fork-prs-by-label-optional). |
+| `fork-pr-label` | string | Empty | Label required for fork PR execution. Empty disables label filtering. The label does not affect internal PRs or non-PR events. QNX calls still skip fork and Dependabot PRs on `pull_request`. See [fork label filtering](#select-fork-prs-by-label) for event handling. |
 | `cache-key` | string | Empty | Stable build-output cache name. Empty uses `bazel`; choose a distinct key for each job and matrix variant. |
 | `coverage-justifications` | string | Empty | Justification YAML path relative to the Bazel workspace, used for coverage reports. |
 | `coverage-threshold` | number | `100` | Minimum line coverage percentage after applying justifications. `0` disables the coverage gate. |
