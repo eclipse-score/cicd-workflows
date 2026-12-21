@@ -11,14 +11,14 @@
   SPDX-License-Identifier: Apache-2.0
 ----------------------------------------------------------------------------- -->
 
-# Merge queue status quo
+# SCORE repository validation snapshot
 
 This snapshot covers **48 active repositories** as of **2026-11-15**.
 It includes repositories with at least one non-bot commit on their default branch in the preceding 30 days.
 Source: [organization configuration](https://github.com/eclipse-score/.eclipsefdn/blob/a7ed6c57933c53fecf3c944c5ebcba16fb142d6c/otterdog/eclipse-score.jsonnet).
 
-For configuration instructions, use the [how-to](merge_queues.md).
-For the meaning and trade-offs of each feature, [compare alternatives](merge_queue_alternatives.md).
+For configuration instructions, use the [how-to](merge-queue.md).
+For the meaning and trade-offs of each feature, [compare alternatives](validation-policy.md).
 
 ## Reading the table
 
