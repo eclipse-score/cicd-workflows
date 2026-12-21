@@ -90,8 +90,10 @@ the others:
       - dependency-name: "eclipse-score/cicd-workflows/.github/workflows/on-pr.yml"
 ```
 
-The initial consumers are `eclipse-score/cicd-workflows` and
-`eclipse-score/docs-as-code`. Existing Bazel module updates continue independently.
+The current consumers are `eclipse-score/cicd-workflows`,
+`eclipse-score/coverage_tool`, `eclipse-score/docs-as-code`,
+`eclipse-score/score` and `eclipse-score/tools`. Existing Bazel module updates
+continue independently.
 Consumer-local Renovate configuration still applies unless the catalog entry
 sets `requireConfig: "ignored"`; `cicd-workflows` uses this because it hosts the
 central configuration itself. If you already have local Renovate configuration,

@@ -140,6 +140,26 @@
     "eclipse-score/testing_tools",
     "eclipse-score/toolchains_gcc",
     "eclipse-score/toolchains_rust",
+    {
+      repository: "eclipse-score/tools",
+      // The CodeQL end-to-end test module (codeql/tests/e2e) builds with real
+      // score_ toolchain modules, so its dependencies must stay current too.
+      // This list is the preset list without **/tests/**. It replaces the list.
+      ignorePaths: [
+        "**/node_modules/**",
+        "**/bower_components/**",
+        "**/vendor/**",
+        "**/examples/**",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/__fixtures__/**",
+        "**/.mise/locks/**",
+        "**/.config/mise/locks/**",
+        // Policy test fixtures: input repositories for the policy tests, whose
+        // MODULE.bazel files and expected patches must not change.
+        "repo_policy_sync/policies/**",
+      ],
+    },
     "eclipse-score/time",
   ],
 
@@ -285,7 +305,10 @@
       // consumer here after adding Dependabot ignores for its component sources.
       matchRepositories: [
         "eclipse-score/cicd-workflows",
+        "eclipse-score/coverage_tool",
         "eclipse-score/docs-as-code",
+        "eclipse-score/score",
+        "eclipse-score/tools",
       ],
       enabled: true,
       // Every generated update needs review. Keep major upgrades apart from
