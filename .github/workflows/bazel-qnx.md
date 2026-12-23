@@ -24,10 +24,10 @@ secrets:
 ```
 
 The setup switches are independent and default to `false`. QNX setup configures
-licensing and download access. Its download helper defaults to
-`.github/tools/qnx_credential_helper.py` in the checkout root. Set
-`qnx-credential-helper` for a different path, or to `''` to disable it. If you use
-`qnx-license-server`, a root workspace's `.bazelrc` must import `user.bazelrc`.
+licensing. SDP downloads use a GitHub token; see
+[Download SDP release assets from GitHub](#download-sdp-release-assets-from-github).
+If you use `qnx-license-server`, a root workspace's `.bazelrc` must import
+`user.bazelrc`.
 
 QEMU setup installs `qemu-system` and `qemu-utils`, including `qemu-img`, and
 enables KVM access. The runner needs KVM, sudo and udev. Your Bazel targets or test
@@ -154,7 +154,7 @@ jobs:
 ```
 
 For a fork PR, open the pending `Bazel` job and review the linked commit,
-including its Bazel rules and QNX credential helper, before approving execution.
+including its Bazel rules, before approving execution.
 Rejection or cancellation stops the job before it starts. Each new PR revision
 needs approval again. Internal PRs run without this additional approval.
 
@@ -311,7 +311,7 @@ the skipped run of one event can cancel the run of the other.
 | `bazel-config` (default `x86_64-qnx`) | `bazel-configs: x86_64-qnx`; no default configuration is selected. |
 | `bazel-test-target` | `test-targets`; also set `setup-qemu: true` for VM tests. |
 | `extra-bazel-flags` / `extra-bazel-test-flags` | `build-args` / `test-args`; use `bazel-args` for options shared by both phases. |
-| `credential-helper` | `qnx-credential-helper`; same default path, relative to the checkout root. |
+| `credential-helper` | Remove it; SDP 8.0.5 is downloaded from GitHub with `github-token`. |
 | `score-qnx-license-server` | `qnx-license-server` |
 | `bazel-disk-cache` | `cache-key`; choose a stable name per job or matrix variant. Existing cache names are not preserved. |
 | `test-log-artifact-name` (default `qnx-testlogs`) | `artifact-name`; omitted names are generated per run. Update artifact consumers or set the old name explicitly. |

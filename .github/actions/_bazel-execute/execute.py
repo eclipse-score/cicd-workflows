@@ -150,11 +150,6 @@ def main() -> None:
     common_args = ['--lockfile_mode=error']
     setup_qnx_sdp = os.environ.get('SETUP_QNX_SDP') == 'true'
     if setup_qnx_sdp:
-        # The absolute helper works from nested workspaces. Its QNX credentials
-        # can coexist with NETRC credentials for other download hosts.
-        helper = os.environ.get('QNX_CREDENTIAL_HELPER', '')
-        if helper:
-            common_args.append(f'--credential_helper=*.qnx.com={helper}')
         # QNX setup writes license-server flags in the checkout root. Nested
         # workspaces load that file through an additional startup option.
         bazelrc = os.environ.get('QNX_BAZELRC', '')

@@ -283,7 +283,6 @@ jobs:
     with:
       bazel-target: "//..." # optional, default shown
       bazel-config: "x86_64-qnx"     # optional, default shown
-      credential-helper: ".github/tools/qnx_credential_helper.py" # optional, default shown
       environment-name: "workflow-approval" # optional, default shown
       extra-bazel-flags: "--lockfile_mode=error" # optional, pass explicitly when needed
       test-log-artifact-name: "qnx-testlogs" # optional, default shown
