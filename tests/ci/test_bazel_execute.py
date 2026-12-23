@@ -24,7 +24,7 @@ def execution(monkeypatch, tmp_path):
     defaults = dict(BUILD_TARGETS='', TEST_TARGETS='', TEST_COMMAND='test', BAZEL_ARGS='',
                     BAZEL_CONFIGS='', BUILD_ARGS='', TEST_ARGS='', COVERAGE_JUSTIFICATIONS='',
                     COVERAGE_THRESHOLD='100', COVERAGE_REPORT_DIRECTORY=str(tmp_path / 'coverage-report'),
-                    SETUP_QNX_SDP='false', QNX_CREDENTIAL_HELPER='', QNX_BAZELRC='')
+                    SETUP_QNX_SDP='false', QNX_BAZELRC='')
     for key, value in defaults.items():
         monkeypatch.setenv(key, value)
     monkeypatch.chdir(tmp_path)
@@ -138,18 +138,6 @@ def test_explicit_test_lockfile_mode_overrides_only_the_test_default(execution):
     ]
 
 
-def test_qnx_download_helper_is_literal_and_shared_by_all_commands(execution):
-    """The absolute helper works from nested workspaces alongside a separate Netrc file."""
-    helper = '/checkout with spaces/.github/tools/qnx_credential_helper.py'
-    commands = execution.run(BUILD_TARGETS='//score/...', TEST_TARGETS='//...', TEST_COMMAND='coverage',
-                             SETUP_QNX_SDP='true', QNX_CREDENTIAL_HELPER=helper,
-                             NETRC='/runner/temp/other-download-credentials')
-    assert [argv[1] for argv in commands] == ['build', 'coverage', 'run']
-    for argv, _, environment in execution.calls:
-        assert argv[3] == f'--credential_helper=*.qnx.com={helper}'
-        assert environment['NETRC'] == '/runner/temp/other-download-credentials'
-
-
 def test_nested_qnx_workspace_also_reads_generated_license_server_config(execution):
     """The extra config is a Bazel startup option, including for the host report tool."""
     commands = execution.run(TEST_TARGETS='//...', TEST_COMMAND='coverage', SETUP_QNX_SDP='true',
@@ -160,12 +148,6 @@ def test_nested_qnx_workspace_also_reads_generated_license_server_config(executi
     ]
 
 
-@pytest.mark.parametrize('enabled, helper', [('false', '/existing/helper'), ('true', '')])
-def test_qnx_helper_is_not_forced_when_setup_or_helper_is_disabled(execution, enabled, helper):
-    commands = execution.run(TEST_TARGETS='//...', SETUP_QNX_SDP=enabled, QNX_CREDENTIAL_HELPER=helper)
-    assert commands == [['bazel', 'test', '--lockfile_mode=error', '--', '//...']]
-
-
 @pytest.mark.parametrize('command', ['test', 'coverage'])
 @pytest.mark.parametrize('build_targets', ['', '//lib/...'])
 def test_only_build_prepares_dependencies_and_preserves_phase_flags(execution, command: str, build_targets: str):
@@ -173,8 +155,7 @@ def test_only_build_prepares_dependencies_and_preserves_phase_flags(execution, c
     execution.run(BUILD_TARGETS=build_targets, TEST_TARGETS='//... -//slow/...',
                   TEST_COMMAND=command, BAZEL_CONFIGS='qnx', BAZEL_ARGS='--build',
                   BUILD_ARGS='--keep_going', TEST_ARGS='--test_timeout=600',
-                  SETUP_QNX_SDP='true', QNX_BAZELRC='/checkout/user.bazelrc',
-                  QNX_CREDENTIAL_HELPER='/checkout/helper')
+                  SETUP_QNX_SDP='true', QNX_BAZELRC='/checkout/user.bazelrc')
     if build_targets:
         argv = execution.calls[0][0]
         separator = argv.index('--')

@@ -75,10 +75,6 @@ on:
       qnx-license-server:
         description: Optional QNX license server address, such as 6287@license-server
         type: string
-      qnx-credential-helper:
-        description: QNX download helper relative to the checkout root; empty disables helper setup
-        type: string
-        default: .github/tools/qnx_credential_helper.py
       setup-qemu:
         description: Install qemu-system and qemu-utils and enable KVM access; the module's Bazel targets start the VM
         type: boolean
@@ -354,13 +350,12 @@ jobs:
       # it performs. Cleanup then runs after the cache action's post step.
       - name: Setup QNX SDP
         if: ${{ inputs.setup-qnx-sdp }}
-        uses: eclipse-score/cicd-actions/setup-qnx-sdp@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-qnx-sdp/v0.0.0
+        uses: eclipse-score/cicd-actions/setup-qnx-sdp@287bc75ede50f9afd47205712ab3e9d46a612cd6 # setup-qnx-sdp/v0.0.0 plus unreleased cicd-actions#121
         with:
           qnx-license: ${{ secrets.qnx-license }}
           qnx-user: ${{ secrets.qnx-user }}
           qnx-password: ${{ secrets.qnx-password }}
           qnx-license-server: ${{ inputs.qnx-license-server }}
-          qnx-credential-helper: ${{ inputs.qnx-credential-helper }}
 
       - name: Install dependencies
         if: ${{ inputs.apt-packages != '' }}
